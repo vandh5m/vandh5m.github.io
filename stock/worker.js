@@ -647,7 +647,7 @@ async function apiSectorDetail(url, kindRaw, noRaw) {
         price: toInt(s.closePriceRaw || s.closePrice),
         change: toInt(s.compareToPreviousClosePriceRaw || s.compareToPreviousClosePrice),
         ratio: toFloat(s.fluctuationsRatio),
-        marketCap: s.marketValueHangeul || "",
+        marketCap: s.marketValueHangeul || (s.marketValue && s.marketValue !== "N/A" ? s.marketValue + "억원" : ""),
         marketCapRaw: toInt(s.marketValueRaw),
         volume: s.accumulatedTradingValueKrwHangeul || "",
       });
@@ -768,9 +768,9 @@ async function apiDiscover() {
         poPrice: it.poPrice || "",
         expStart: it.expectedPoStart || "",
         expEnd: it.expectedPoEnd || "",
-        poStart: it.poStartDate || "",
-        poEnd: it.poEndDate || "",
-        listedDate: it.listedDueDate || it.listedDate || "",
+        poStart: ymd8(it.poStartDate),
+        poEnd: ymd8(it.poEndDate),
+        listedDate: ymd8(it.listedDueDate || it.listedDate),
         instComp: it.instituteCompRate || "",
         status: it.poStatus || "",
       });
@@ -793,6 +793,11 @@ async function apiDiscover() {
   };
   DISCOVER_CACHE = { ts: now, data: payload };
   return jsonResponse(payload);
+}
+
+function ymd8(v) {
+  const s = String(v || "").replace(/[^0-9]/g, "");
+  return s.length === 8 ? s.slice(0, 4) + "." + s.slice(4, 6) + "." + s.slice(6, 8) : String(v || "");
 }
 
 async function apiDisclosures(url, codeRaw) {

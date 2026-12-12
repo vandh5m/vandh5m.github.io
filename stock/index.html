@@ -1500,7 +1500,7 @@ function renderHome() {
   const watchHtml = p.watchlist.length
     ? p.watchlist.map((w) => {
         const q = state.quotes[w.code];
-        const pxText = q ? `${fmt(q.price)}원` : "조회 중...";
+        const pxText = q ? `${fmt(q.price)}원` : (getApiBase() ? "조회 중..." : "시세 미연결");
         const c = q ? clsOf(q.ratio) : "flat";
         const pctText = q ? `${signOf(q.ratio)}${q.ratio.toFixed(2)}%` : "-";
         return `
@@ -1651,7 +1651,13 @@ async function loadMarket() {
       m.loaded = true;
       renderMarket();
     }
-  } catch (e) {}
+  } catch (e) {
+    if (isNoBase(e)) {
+      document.getElementById("mkt-summary").textContent = "시세 서버 미연결";
+      document.getElementById("market-list").innerHTML =
+        `<div class="empty-box">시세 서버를 연결하면 코스피·코스닥 전종목이 표시돼요.<br>상단 ⚙️ 버튼에서 Worker 주소를 등록해 주세요.</div>`;
+    }
+  }
 }
 
 function calcSMA(arr, period) {
@@ -3028,7 +3034,7 @@ async function doSearch() {
       el.addEventListener("click", () => openStockModal(el.dataset.code));
     });
   } catch (e) {
-    box.innerHTML = `<div class="empty-box">검색 중 오류가 났어요.</div>`;
+    box.innerHTML = `<div class="empty-box">${isNoBase(e) ? "시세 서버를 연결하면 종목 검색이 켜져요." : "검색 중 오류가 났어요."}</div>`;
   }
 }
 
