@@ -2160,7 +2160,9 @@ function renderFundamentals() {
   const f = state.modal.fund;
   const q = state.modal.quote;
   if (!f) {
-    box.innerHTML = `<div class="empty-box">가치투자 재무 지표를 불러오는 중...</div>`;
+    box.innerHTML = getApiBase()
+      ? `<div class="empty-box">가치투자 재무 지표를 불러오는 중...</div>`
+      : `<div class="empty-box">시세 서버를 연결하면 밸류 지표·재무제표·공시가 표시돼요.<br>상단 ⚙️ 버튼에서 Worker 주소를 등록해 주세요.</div>`;
     return;
   }
   const inf = f.infos || {};
@@ -2315,7 +2317,12 @@ async function fetchStockDetail(includeFund = true) {
       m.fund = data.fund;
       renderFundamentals();
     }
-  } catch (e) {}
+  } catch (e) {
+    if (isNoBase(e)) {
+      document.getElementById("ohlcv-bar").textContent = "시세 서버를 연결하면 이 자리에 차트가 그려져요 (상단 ⚙️)";
+      if (state.modal.sub === "value") renderFundamentals();
+    }
+  }
 }
 
 async function openStockModal(code) {
