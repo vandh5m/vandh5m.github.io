@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>캠퍼스 생존 계산기 · 학점·결석·알바·자취·레포트 한 번에</title>
-  <meta name="description" content="대학생 필수 5종 툴킷! 목표 학점 역산·과목별 계산기(P/NP 제외), F 학점 결석 한도, 2026·2027 알바 주휴수당·야간수당, 자취 vs 통학 비교, 레포트 글자수 세기." />
+  <title>캠퍼스 생존 계산기 · 학점·결석·알바·자취·레포트·2027 국가장학금</title>
+  <meta name="description" content="대학생 필수 6종 툴킷! 2027 개편 국가장학금(가~마 구간) 계산기, 목표 학점 역산·과목별 계산기(P/NP 제외), F 학점 결석 한도, 2026·2027 알바 주휴수당, 자취 vs 통학, 레포트 글자수 세기." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://vandh5m.github.io/" />
-  <meta property="og:title" content="캠퍼스 생존 계산기 · 대학생 필수 5종 툴킷" />
-  <meta property="og:description" content="학점 계산부터 결석 F 커트라인, 2027 최저시급 알바 실수령, 자취 vs 통학 비교, 레포트 글자수까지 로그인 없이 5초 컷!" />
+  <meta property="og:title" content="캠퍼스 생존 계산기 · 대학생 필수 6종 툴킷" />
+  <meta property="og:description" content="2027 개편 국가장학금 계산기부터 학점·결석 F 커트라인·2027 알바 실수령·자취 vs 통학·글자수까지 로그인 없이 5초 컷!" />
   <meta property="og:image" content="https://vandh5m.github.io/og-image.png" />
   <meta name="naver-site-verification" content="279a1a5c9124af90082468bcd8d957e6259817b0" />
   <link rel="canonical" href="https://vandh5m.github.io/" />
@@ -56,7 +56,7 @@
     header p { color: var(--muted); font-size: 14px; margin-top: 4px; }
     .tabs {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
       margin-bottom: 18px;
     }
@@ -223,6 +223,7 @@
       <button class="tab-btn" onclick="switchTab('alba', this)">💰 알바 실수령</button>
       <button class="tab-btn" onclick="switchTab('live', this)">🏠 자취 vs 통학</button>
       <button class="tab-btn" onclick="switchTab('text', this)">📝 글자수 세기</button>
+      <button class="tab-btn" onclick="switchTab('grant', this)">🎓 2027 장학금</button>
     </div>
 
     <!-- 1. 학점 계산 -->
@@ -423,6 +424,47 @@
           <button class="share-btn" style="margin-top:0;" onclick="clearText()">🗑️ 내용 비우기</button>
           <button class="share-btn" style="margin-top:0;" onclick="copyTextCount()">📋 글자수 결과 복사</button>
         </div>
+      </div>
+    </section>
+
+    <!-- 6. 2027 개편 국가장학금 · 새내기 체크 -->
+    <section id="tab-grant" class="panel">
+      <div class="card">
+        <h2>2027 개편 국가장학금 계산기</h2>
+        <p class="sub">2027년 1학기부터 1~10구간이 '가~마' 5구간 체계로 개편돼요. (한국장학재단 고시 기준)</p>
+        <div class="grid-2">
+          <div class="field">
+            <label>2027 학자금 지원구간 (구 구간 병기)</label>
+            <select id="gr-tier" onchange="calcGrant()">
+              <option value="basic">기초 · 차상위 계층</option>
+              <option value="ga">가 구간 (구 1~3구간 · 중위 70% 이하)</option>
+              <option value="na" selected>나 구간 (구 4~6구간 · 중위 130% 이하)</option>
+              <option value="da">다 구간 (구 7~8구간 · 중위 200% 이하)</option>
+              <option value="ra">라 구간 (구 9구간 · 중위 300% 이하)</option>
+              <option value="ma">마 구간 (구 10구간 · 중위 300% 초과)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>다자녀 가구 여부</label>
+            <select id="gr-multi" onchange="calcGrant()">
+              <option value="none" selected>일반 가구</option>
+              <option value="m12">다자녀 (첫째·둘째)</option>
+              <option value="m3">다자녀 (셋째 이상)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>우리 학교 1학기 등록금 (만원)</label>
+            <input type="number" id="gr-tuition" value="350" min="0" oninput="calcGrant()" />
+          </div>
+        </div>
+        <div class="result-box" id="gr-res"></div>
+        <div class="tip">⏰ <b>2027-1학기 1차 신청 기간:</b> 2026.11.24 ~ <b>2027.01.07(목) 18:00</b> · 신입생도 1차에 신청해야 등록금 고지서에서 바로 감면됩니다!</div>
+      </div>
+
+      <div class="card">
+        <h2>새내기 입학 전 · 후 생존 체크리스트</h2>
+        <p class="sub">놓치면 돈·시간 손해 보는 필수 항목이에요. 체크 상태는 이 기기에 자동 저장됩니다.</p>
+        <div id="chk-list" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
     </section>
 
@@ -644,7 +686,59 @@
     function copyTextCount() { safeCopy(lastText.text || ''); }
     function copyResult(key) { safeCopy(lastText[key] || ''); }
 
-    renderCourses(); calcGPA(); calcAbs(); calcAlba(); calcLive(); calcText();
+    const grantTable = {
+      basic: { none: 9999, m12: 9999, m3: 9999, label: '등록금 전액' },
+      ga:    { none: 600,  m12: 610,  m3: 9999, label: '가 구간' },
+      na:    { none: 440,  m12: 505,  m3: 9999, label: '나 구간' },
+      da:    { none: 360,  m12: 465,  m3: 9999, label: '다 구간' },
+      ra:    { none: 100,  m12: 135,  m3: 200,  label: '라 구간' },
+      ma:    { none: 0,    m12: 0,    m3: 0,    label: '마 구간' }
+    };
+    function calcGrant() {
+      const tier = document.getElementById('gr-tier').value;
+      const multi = document.getElementById('gr-multi').value;
+      const tui = parseFloat(document.getElementById('gr-tuition').value) || 0;
+      const yrMax = grantTable[tier][multi];
+      const semMax = yrMax >= 9999 ? tui : Math.min(yrMax / 2, tui);
+      const selfPay = Math.max(0, tui - semMax);
+      const isFull = yrMax >= 9999;
+
+      document.getElementById('gr-res').innerHTML = `
+        <div class="result-main ${semMax > 0 ? 'pill-ok' : 'pill-warn'}">${isFull ? '등록금 전액 지원 대상' : semMax > 0 ? `1학기 최대 ${semMax.toLocaleString()}만원 감면` : '국가장학금 미지원 구간'}</div>
+        <div class="result-desc">${isFull ? '필수경비 범위 내 전액 지원' : `연간 최대 ${yrMax}만원(학기 ${yrMax/2}만원) 한도 · 본인 실부담금 <b>약 ${selfPay.toLocaleString()}만원</b>`}</div>
+        <div class="stat-row">
+          <div class="stat"><div class="k">학기 최대 지원</div><div class="v">${isFull ? '전액' : (yrMax/2) + '만원'}</div></div>
+          <div class="stat"><div class="k">예상 감면액</div><div class="v">${Math.round(semMax)}만원</div></div>
+          <div class="stat"><div class="k">예상 실부담</div><div class="v">${Math.round(selfPay)}만원</div></div>
+        </div>`;
+    }
+
+    const freshItems = [
+      '국가장학금 1차 신청 (~2027.01.07 18시 마감)',
+      '가구원(부모님) 정보제공 동의 완료하기',
+      '합격 대학 등록금 납부 · 이중등록 금지 확인',
+      '학교 웹메일(.ac.kr) 발급받기',
+      '대학생 무료 에듀 플랜(MS Office·Notion·Figma) 등록',
+      '애플·삼성 교육할인 스토어로 노트북/태블릿 비교',
+      'KTX·SRT 청소년·대학생 할인 & K-패스 신청',
+      '수강신청 장바구니 · 에브리타임 시간표 미리 짜기'
+    ];
+    function renderChecks() {
+      const saved = JSON.parse(localStorage.getItem('campus_fresh_chk') || '{}');
+      document.getElementById('chk-list').innerHTML = freshItems.map((txt, i) => `
+        <label style="display:flex; align-items:center; gap:10px; background:var(--card-2); border:1px solid var(--border); border-radius:12px; padding:11px 12px; cursor:pointer; font-size:13.5px;">
+          <input type="checkbox" style="width:18px; height:18px; accent-color:var(--accent);" ${saved[i] ? 'checked' : ''} onchange="toggleChk(${i}, this.checked)" />
+          <span style="${saved[i] ? 'text-decoration:line-through; color:var(--muted);' : ''}">${txt}</span>
+        </label>`).join('');
+    }
+    function toggleChk(i, v) {
+      const saved = JSON.parse(localStorage.getItem('campus_fresh_chk') || '{}');
+      saved[i] = v;
+      localStorage.setItem('campus_fresh_chk', JSON.stringify(saved));
+      renderChecks();
+    }
+
+    renderCourses(); calcGPA(); calcAbs(); calcAlba(); calcLive(); calcText(); calcGrant(); renderChecks();
   </script>
 </body>
 </html>
