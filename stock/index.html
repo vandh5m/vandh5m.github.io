@@ -2830,7 +2830,9 @@ async function loadDiscover(force = false) {
     discov.loaded = true;
     renderDiscover();
   } catch (e) {
-    box.innerHTML = `<div class="empty-box">발견 데이터를 불러오지 못했어요.</div>`;
+    box.innerHTML = `<div class="empty-box">${isNoBase(e)
+      ? "시세 서버를 연결하면 전종목 저평가·고ROE 스크리닝이 켜져요.<br>상단 ⚙️ 버튼에서 Worker 주소를 등록해 주세요."
+      : "발견 데이터를 불러오지 못했어요."}</div>`;
   }
 }
 
@@ -2891,7 +2893,9 @@ async function loadSectors() {
     secState.loaded = true;
     renderSectorsGrid();
   } catch (e) {
-    box.innerHTML = `<div class="empty-box" style="grid-column:1/-1;">분야 목록을 불러오지 못했어요.</div>`;
+    box.innerHTML = `<div class="empty-box" style="grid-column:1/-1;">${isNoBase(e)
+      ? "시세 서버를 연결하면 업종·테마 분야가 표시돼요."
+      : "분야 목록을 불러오지 못했어요."}</div>`;
   }
 }
 
