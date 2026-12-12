@@ -15,6 +15,9 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon.png">
 <link rel="icon" type="image/png" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <title>실전 모의투자</title>
 <style>
   :root {
@@ -852,6 +855,20 @@
   @media (display-mode: standalone) {
     body { padding-top: calc(14px + env(safe-area-inset-top)); }
   }
+  .install-tip {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .install-tip b { color: var(--text); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -868,6 +885,11 @@
     <button class="icon-btn" id="api-gear" type="button" title="시세 서버 연결 설정">⚙️</button>
     <button class="icon-btn accent" id="wallet-btn" type="button">💰 재화</button>
   </div>
+</div>
+
+<div class="install-tip" id="install-tip">
+  <span>📲 아이패드에서 <b>전체화면 앱</b>으로 쓰려면 Safari <b>공유</b> → <b>홈 화면에 추가</b></span>
+  <button class="close-btn" id="install-tip-close" type="button" style="width:24px;height:24px;font-size:12px;">✕</button>
 </div>
 
 <div class="api-banner" id="api-banner">
@@ -3381,6 +3403,21 @@ document.getElementById("copy-worker-btn").addEventListener("click", async () =>
     showToast("복사가 막혔어요. 아래 코드 박스를 길게 눌러 전체 선택해 주세요");
   }
 });
+
+
+// iOS Safari에서 열었을 때만: 홈 화면 추가 안내 (이번 방문에만 표시)
+(function () {
+  const tip = document.getElementById("install-tip");
+  if (!tip) return;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = window.navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  if (isIOS && !standalone) tip.style.display = "flex";
+  document.getElementById("install-tip-close").addEventListener("click", () => {
+    tip.style.display = "none";
+  });
+})();
 
 // 시세 서버 초기 상태 확인
 paintApiState();
