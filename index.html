@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>캠퍼스 생존 계산기 · 학점·결석·알바·자취·레포트 한 번에</title>
+  <meta name="description" content="대학생 필수 5종 툴킷! 목표 학점 역산·과목별 계산기(P/NP 제외), F 학점 결석 한도, 2026·2027 알바 주휴수당·야간수당, 자취 vs 통학 비교, 레포트 글자수 세기." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="캠퍼스 생존 계산기 · 대학생 필수 5종 툴킷" />
+  <meta property="og:description" content="학점 계산부터 결석 F 커트라인, 2027 최저시급 알바 실수령, 자취 vs 통학 비교, 레포트 글자수까지 로그인 없이 5초 컷!" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&family=Pretendard:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0c0e14;
+      --card: #151924;
+      --card-2: #1c2231;
+      --border: #272f42;
+      --text: #f3f5f9;
+      --muted: #98a2b3;
+      --accent: #7c5cff;
+      --accent-soft: rgba(124, 92, 255, 0.16);
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Gowun Dodum', 'Pretendard', -apple-system, sans-serif;
+      line-height: 1.55;
+      min-height: 100vh;
+      padding: 20px 14px 56px;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; }
+    header { text-align: center; margin-bottom: 18px; }
+    .badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: #c4b5fd;
+      border: 1px solid rgba(124, 92, 255, 0.35);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    h1 { font-family: 'Jua', sans-serif; font-size: 28px; font-weight: 400; letter-spacing: -0.3px; }
+    header p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 4px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      box-shadow: 0 6px 20px rgba(124, 92, 255, 0.3);
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      margin-bottom: 14px;
+    }
+    .card h2 { font-family: 'Jua', sans-serif; font-size: 20px; font-weight: 400; margin-bottom: 4px; }
+    .card .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .tabs { grid-template-columns: repeat(3, 1fr); }
+    }
+    .field label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    .field input, .field select, textarea {
+      width: 100%;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14.5px;
+      outline: none;
+    }
+    .field input:focus, .field select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 190px; resize: vertical; line-height: 1.65; }
+    .preset-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .chip-btn {
+      background: var(--card-2);
+      color: #c4b5fd;
+      border: 1px solid rgba(124, 92, 255, 0.35);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .chip-btn:hover { background: var(--accent-soft); }
+    .course-row {
+      display: grid;
+      grid-template-columns: 1.6fr 0.8fr 0.9fr auto;
+      gap: 8px;
+      margin-bottom: 8px;
+      align-items: center;
+    }
+    .del-btn {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .add-btn {
+      background: var(--card-2);
+      color: #c4b5fd;
+      border: 1px dashed rgba(124, 92, 255, 0.45);
+      border-radius: 12px;
+      padding: 9px;
+      width: 100%;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    .result-box {
+      background: linear-gradient(135deg, rgba(124, 92, 255, 0.14), rgba(34, 197, 94, 0.08));
+      border: 1px solid rgba(124, 92, 255, 0.35);
+      border-radius: 18px;
+      padding: 18px;
+      margin-top: 16px;
+    }
+    .result-main { font-family: 'Jua', sans-serif; font-size: 23px; color: #fff; margin-bottom: 6px; }
+    .result-desc { font-size: 13.5px; color: #cbd5e1; }
+    .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+    .stat {
+      background: rgba(12, 14, 20, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat .k { font-size: 11.5px; color: var(--muted); }
+    .stat .v { font-size: 15.5px; font-weight: 700; margin-top: 2px; }
+    .pill-ok { color: var(--green); }
+    .pill-warn { color: var(--amber); }
+    .pill-bad { color: var(--red); }
+    .tip {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .share-btn {
+      margin-top: 12px;
+      width: 100%;
+      background: var(--card-2);
+      color: #e2e8f0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .share-btn:hover { border-color: var(--accent); }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #22c55e;
+      color: #08120c;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      display: none;
+      z-index: 99;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge">2026~2027 대학생 · 새내기 생존 툴킷</div>
+      <h1>캠퍼스 생존 계산기</h1>
+      <p>로그인 없이 5초 만에 끝내는 학점 · 결석 · 알바 · 자취 · 레포트</p>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('gpa', this)">📚 학점 계산</button>
+      <button class="tab-btn" onclick="switchTab('abs', this)">🏃 결석 한도</button>
+      <button class="tab-btn" onclick="switchTab('alba', this)">💰 알바 실수령</button>
+      <button class="tab-btn" onclick="switchTab('live', this)">🏠 자취 vs 통학</button>
+      <button class="tab-btn" onclick="switchTab('text', this)">📝 글자수 세기</button>
+    </div>
+
+    <!-- 1. 학점 계산 -->
+    <section id="tab-gpa" class="panel active">
+      <div class="card">
+        <h2>이번 학기 과목별 예상 학점</h2>
+        <p class="sub">P/NP 과목은 평점 계산에서 자동으로 제외되고, 100분위 점수까지 같이 나와요.</p>
+        <div id="course-list"></div>
+        <button class="add-btn" onclick="addCourse()">+ 과목 추가하기</button>
+        <div class="result-box" id="sem-res"></div>
+      </div>
+
+      <div class="card">
+        <h2>목표 학점 역산 계산기</h2>
+        <p class="sub">남은 학기 동안 평균 몇 점을 받아야 원하는 졸업/장학금 평점이 나올까요?</p>
+        <div class="grid-2">
+          <div class="field">
+            <label>만점 기준</label>
+            <select id="gpa-scale" onchange="calcGPA()">
+              <option value="4.5" selected>4.5 만점</option>
+              <option value="4.3">4.3 만점</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>현재까지 평균 학점</label>
+            <input type="number" id="gpa-cur" step="0.01" value="3.45" oninput="calcGPA()" />
+          </div>
+          <div class="field">
+            <label>지금까지 이수한 학점</label>
+            <input type="number" id="gpa-done" value="36" oninput="calcGPA()" />
+          </div>
+          <div class="field">
+            <label>앞으로 들을 학점 (또는 이번 학기)</label>
+            <input type="number" id="gpa-rem" value="18" oninput="calcGPA()" />
+          </div>
+          <div class="field">
+            <label>목표 최종 평점</label>
+            <input type="number" id="gpa-target" step="0.01" value="3.75" oninput="calcGPA()" />
+          </div>
+        </div>
+        <div class="result-box" id="gpa-res"></div>
+        <button class="share-btn" onclick="copyResult('gpa')">📋 결과 텍스트 복사하기</button>
+      </div>
+    </section>
+
+    <!-- 2. 결석 한도 -->
+    <section id="tab-abs" class="panel">
+      <div class="card">
+        <h2>F 학점 방지 · 결석 한도 계산기</h2>
+        <p class="sub">학교/교수님별 F 기준과 지각 환산 기준에 맞춰 남은 여유 횟수를 계산해요.</p>
+        <div class="grid-2">
+          <div class="field">
+            <label>한 학기 수업 주수</label>
+            <select id="abs-weeks" onchange="calcAbs()">
+              <option value="15" selected>15주 (일반 대학)</option>
+              <option value="16">16주</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>주당 수업 횟수</label>
+            <select id="abs-perweek" onchange="calcAbs()">
+              <option value="1">주 1회 (예: 3시간 연강)</option>
+              <option value="2" selected>주 2회</option>
+              <option value="3">주 3회</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>학교 F 기준 (결석 비율)</label>
+            <select id="abs-rule" onchange="calcAbs()">
+              <option value="0.25" selected>총 수업의 1/4 초과 시 F</option>
+              <option value="0.3333">총 수업의 1/3 초과 시 F</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>지각 → 결석 환산 기준</label>
+            <select id="abs-late-rule" onchange="calcAbs()">
+              <option value="3" selected>지각 3번 = 결석 1번</option>
+              <option value="2">지각 2번 = 결석 1번</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>현재 결석 횟수</label>
+            <input type="number" id="abs-cur" value="1" min="0" oninput="calcAbs()" />
+          </div>
+          <div class="field">
+            <label>현재 지각 횟수</label>
+            <input type="number" id="abs-late" value="2" min="0" oninput="calcAbs()" />
+          </div>
+        </div>
+        <div class="result-box" id="abs-res"></div>
+        <div class="tip">💡 <b>새내기 팁:</b> 주 1회 3시간 연강 수업은 1번만 빠져도 3시수가 날아가서 보통 4번 결석하면 바로 F가 돼요. 예비군·공결(진단서)은 교수님께 미리 알리면 출석 인정됩니다.</div>
+        <button class="share-btn" onclick="copyResult('abs')">📋 결과 텍스트 복사하기</button>
+      </div>
+    </section>
+
+    <!-- 3. 알바 실수령 -->
+    <section id="tab-alba" class="panel">
+      <div class="card">
+        <h2>알바 주휴수당 · 야간수당 · 월 실수령</h2>
+        <p class="sub">2026·2027 법정 최저시급과 주휴·야간수당까지 정확하게 계산하세요.</p>
+        <div class="grid-2">
+          <div class="field">
+            <label>시급 (원)</label>
+            <input type="number" id="alba-wage" value="10320" step="10" oninput="calcAlba()" />
+            <div class="preset-row">
+              <button type="button" class="chip-btn" onclick="setWage(10320)">2026 최저 10,320원</button>
+              <button type="button" class="chip-btn" onclick="setWage(10700)">2027 최저 10,700원</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>주당 총 근무 시간 (시간)</label>
+            <input type="number" id="alba-hours" value="18" step="0.5" oninput="calcAlba()" />
+          </div>
+          <div class="field">
+            <label>그중 야간근무 시간 (22시~06시 · 주당)</label>
+            <input type="number" id="alba-night" value="0" min="0" step="0.5" oninput="calcAlba()" />
+          </div>
+          <div class="field">
+            <label>세금 / 보험 공제</label>
+            <select id="alba-tax" onchange="calcAlba()">
+              <option value="0.094" selected>4대보험 (약 9.4%)</option>
+              <option value="0.033">프리랜서 3.3%</option>
+              <option value="0">공제 없음 (0%)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>주휴수당 포함 여부</label>
+            <select id="alba-juhu" onchange="calcAlba()">
+              <option value="auto" selected>자동 (주 15시간 이상)</option>
+              <option value="yes">무조건 포함</option>
+              <option value="no">미포함</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>사업장 규모 (야간 0.5배 가산)</label>
+            <select id="alba-size" onchange="calcAlba()">
+              <option value="5plus" selected>5인 이상 (야간 +50% 가산)</option>
+              <option value="under5">5인 미만 (야간 가산 없음)</option>
+            </select>
+          </div>
+        </div>
+        <div class="result-box" id="alba-res"></div>
+        <div class="tip">💡 <b>대학생 팁:</b> 주휴수당은 '소정근로시간 주 15시간 이상 + 결근 없이 개근'일 때 발생해요. 야간수당(+50%)은 상시 5인 이상 사업장에서 22:00~06:00 근무분에 붙습니다.</div>
+        <button class="share-btn" onclick="copyResult('alba')">📋 결과 텍스트 복사하기</button>
+      </div>
+    </section>
+
+    <!-- 4. 자취 vs 통학 -->
+    <section id="tab-live" class="panel">
+      <div class="card">
+        <h2>자취 vs 통학 진짜 비용 비교</h2>
+        <p class="sub">왕복 통학 시간의 가치(내 시급 환산)까지 넣어서 냉정하게 비교해 보세요.</p>
+        <div class="grid-2">
+          <div class="field">
+            <label>자취 월세 + 관리비 (만원)</label>
+            <input type="number" id="live-rent" value="55" oninput="calcLive()" />
+          </div>
+          <div class="field">
+            <label>자취 추가 식비·공과금 (만원)</label>
+            <input type="number" id="live-extra" value="30" oninput="calcLive()" />
+          </div>
+          <div class="field">
+            <label>통학 월 교통비 (만원)</label>
+            <input type="number" id="live-trans" value="8" oninput="calcLive()" />
+          </div>
+          <div class="field">
+            <label>하루 왕복 통학 시간 (시간)</label>
+            <input type="number" id="live-time" step="0.5" value="2.5" oninput="calcLive()" />
+          </div>
+          <div class="field">
+            <label>한 달 등교 일수 (일)</label>
+            <input type="number" id="live-days" value="18" oninput="calcLive()" />
+          </div>
+          <div class="field">
+            <label>내 1시간 시간 가치 (원)</label>
+            <input type="number" id="live-hourly" value="10700" oninput="calcLive()" />
+          </div>
+        </div>
+        <div class="result-box" id="live-res"></div>
+        <button class="share-btn" onclick="copyResult('live')">📋 결과 텍스트 복사하기</button>
+      </div>
+    </section>
+
+    <!-- 5. 레포트·자소서 글자수 세기 -->
+    <section id="tab-text" class="panel">
+      <div class="card">
+        <h2>레포트 · 장학금 자소서 글자수 세기</h2>
+        <p class="sub">공백 포함/제외, 단어 수, 원고지 매수, A4 대략 분량을 실시간으로 확인하세요.</p>
+        <textarea id="txt-input" placeholder="여기에 과제나 자기소개서 글을 붙여넣으세요..." oninput="calcText()"></textarea>
+        <div class="stat-row" style="grid-template-columns: repeat(4, 1fr);">
+          <div class="stat"><div class="k">공백 포함</div><div class="v" id="t-with">0자</div></div>
+          <div class="stat"><div class="k">공백 제외</div><div class="v" id="t-no">0자</div></div>
+          <div class="stat"><div class="k">단어 수</div><div class="v" id="t-words">0개</div></div>
+          <div class="stat"><div class="k">원고지(200자)</div><div class="v" id="t-orig">0매</div></div>
+        </div>
+        <div class="tip" id="t-a4">📄 A4 용지 환산 (11pt · 줄간격 160% 기준 약 1,600자/장): <b>약 0.0장</b></div>
+        <div class="grid-2" style="margin-top:12px;">
+          <button class="share-btn" style="margin-top:0;" onclick="clearText()">🗑️ 내용 비우기</button>
+          <button class="share-btn" style="margin-top:0;" onclick="copyTextCount()">📋 글자수 결과 복사</button>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      캠퍼스 생존 계산기 · 계산 결과는 참고용이며 학교·사업장별 규정에 따라 다를 수 있습니다.
+    </footer>
+  </div>
+
+  <div class="toast" id="toast">복사되었어요!</div>
+
+  <script>
+    const lastText = {};
+    const gradeMap45 = { 'A+':4.5, 'A0':4.0, 'B+':3.5, 'B0':3.0, 'C+':2.5, 'C0':2.0, 'D+':1.5, 'D0':1.0, 'F':0, 'P':null, 'NP':null };
+    let courses = [
+      { name: '전공기초', credit: 3, grade: 'A0' },
+      { name: '교양필수', credit: 3, grade: 'A+' },
+      { name: '전공선택', credit: 3, grade: 'B+' },
+      { name: '채플/세미나', credit: 1, grade: 'P' }
+    ];
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => { el.style.display = 'none'; }, 1600);
+    }
+
+    function safeCopy(txt) {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(txt).then(() => showToast('복사되었어요!')).catch(() => fallbackCopy(txt));
+      } else {
+        fallbackCopy(txt);
+      }
+    }
+    function fallbackCopy(txt) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('복사되었어요!'); } catch(e) { prompt('복사해서 쓰세요:', txt); }
+      document.body.removeChild(ta);
+    }
+
+    function switchTab(id, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + id).classList.add('active');
+    }
+
+    function renderCourses() {
+      const box = document.getElementById('course-list');
+      box.innerHTML = courses.map((c, i) => `
+        <div class="course-row">
+          <input type="text" value="${c.name}" placeholder="과목명" oninput="courses[${i}].name=this.value" />
+          <select onchange="courses[${i}].credit=Number(this.value); calcSem()">
+            ${[1,2,3,4].map(n => `<option value="${n}" ${c.credit===n?'selected':''}>${n}학점</option>`).join('')}
+          </select>
+          <select onchange="courses[${i}].grade=this.value; calcSem()">
+            ${Object.keys(gradeMap45).map(g => `<option value="${g}" ${c.grade===g?'selected':''}>${g}</option>`).join('')}
+          </select>
+          <button class="del-btn" onclick="delCourse(${i})">삭제</button>
+        </div>`).join('');
+      calcSem();
+    }
+    function addCourse() {
+      courses.push({ name: `과목 ${courses.length + 1}`, credit: 3, grade: 'A0' });
+      renderCourses();
+    }
+    function delCourse(i) {
+      if (courses.length <= 1) return;
+      courses.splice(i, 1);
+      renderCourses();
+    }
+    function calcSem() {
+      let pts = 0, cr = 0, passCr = 0;
+      courses.forEach(c => {
+        const v = gradeMap45[c.grade];
+        if (v === null) { if (c.grade === 'P') passCr += c.credit; }
+        else { pts += v * c.credit; cr += c.credit; }
+      });
+      const avg = cr > 0 ? pts / cr : 0;
+      const pct = avg > 0 ? (60 + (avg / 4.5) * 40) : 0;
+      document.getElementById('sem-res').innerHTML = `
+        <div class="result-main pill-ok">이번 학기 예상 평점 ${avg.toFixed(2)} / 4.5</div>
+        <div class="result-desc">P/NP 과목 제외 ${cr}학점 반영 · 이수 인정 총 ${cr + passCr}학점입니다.</div>
+        <div class="stat-row">
+          <div class="stat"><div class="k">예상 평점</div><div class="v">${avg.toFixed(2)}</div></div>
+          <div class="stat"><div class="k">100분위 환산</div><div class="v">${pct.toFixed(1)}점</div></div>
+          <div class="stat"><div class="k">인정 학점</div><div class="v">${cr + passCr}학점</div></div>
+        </div>`;
+    }
+
+    function calcGPA() {
+      const scale = parseFloat(document.getElementById('gpa-scale').value);
+      const cur = parseFloat(document.getElementById('gpa-cur').value) || 0;
+      const done = parseFloat(document.getElementById('gpa-done').value) || 0;
+      const rem = parseFloat(document.getElementById('gpa-rem').value) || 1;
+      const target = parseFloat(document.getElementById('gpa-target').value) || 0;
+
+      const need = ((target * (done + rem)) - (cur * done)) / rem;
+      const maxFinal = ((cur * done) + (scale * rem)) / (done + rem);
+      let status, cls;
+      if (need <= 0) { status = '이미 목표 달성!'; cls = 'pill-ok'; }
+      else if (need <= scale) { status = `남은 학기 평균 ${need.toFixed(2)} 필요`; cls = need > scale - 0.3 ? 'pill-warn' : 'pill-ok'; }
+      else { status = `현실적으로 불가 (필요 ${need.toFixed(2)})`; cls = 'pill-bad'; }
+
+      document.getElementById('gpa-res').innerHTML = `
+        <div class="result-main ${cls}">${status}</div>
+        <div class="result-desc">남은 ${rem}학점을 전부 만점(${scale}) 받아도 최대 평점은 <b>${maxFinal.toFixed(2)}</b>입니다.</div>
+        <div class="stat-row">
+          <div class="stat"><div class="k">현재 평점</div><div class="v">${cur.toFixed(2)}</div></div>
+          <div class="stat"><div class="k">목표 평점</div><div class="v">${target.toFixed(2)}</div></div>
+          <div class="stat"><div class="k">최대 가능</div><div class="v">${maxFinal.toFixed(2)}</div></div>
+        </div>`;
+      lastText.gpa = `[목표 학점 계산] 현재 ${cur}(${done}학점) → 목표 ${target} 맞추려면 남은 ${rem}학점 평균 ${need.toFixed(2)} 필요`;
+    }
+
+    function calcAbs() {
+      const weeks = parseInt(document.getElementById('abs-weeks').value, 10);
+      const pw = parseInt(document.getElementById('abs-perweek').value, 10);
+      const rule = parseFloat(document.getElementById('abs-rule').value);
+      const lateRule = parseInt(document.getElementById('abs-late-rule').value, 10);
+      const cur = parseInt(document.getElementById('abs-cur').value, 10) || 0;
+      const late = parseInt(document.getElementById('abs-late').value, 10) || 0;
+
+      const total = weeks * pw;
+      const maxAbs = Math.floor(total * rule);
+      const effAbs = cur + Math.floor(late / lateRule);
+      const left = maxAbs - effAbs;
+      let cls = left >= 2 ? 'pill-ok' : left >= 0 ? 'pill-warn' : 'pill-bad';
+      let msg = left > 0 ? `앞으로 ${left}번 더 빠져도 안전해요` : left === 0 ? '딱 커트라인! 한 번 더 빠지면 F' : `이미 F 기준 초과 (${Math.abs(left)}회 초과)`;
+
+      document.getElementById('abs-res').innerHTML = `
+        <div class="result-main ${cls}">${msg}</div>
+        <div class="result-desc">총 ${total}회 수업 중 최대 결석 허용치는 <b>${maxAbs}회</b>, 현재 환산 결석은 <b>${effAbs}회</b>(지각 나머지 ${late % lateRule}회)입니다.</div>
+        <div class="stat-row">
+          <div class="stat"><div class="k">총 수업</div><div class="v">${total}회</div></div>
+          <div class="stat"><div class="k">F 커트라인</div><div class="v">${maxAbs + 1}회 결석</div></div>
+          <div class="stat"><div class="k">남은 여유</div><div class="v ${cls}">${left}회</div></div>
+        </div>`;
+      lastText.abs = `[결석 계산] 총 ${total}회 수업, 현재 환산 결석 ${effAbs}회 → 앞으로 ${left}회 더 결석 가능`;
+    }
+
+    function setWage(v) {
+      document.getElementById('alba-wage').value = v;
+      calcAlba();
+    }
+
+    function calcAlba() {
+      const wage = parseFloat(document.getElementById('alba-wage').value) || 0;
+      const hrs = parseFloat(document.getElementById('alba-hours').value) || 0;
+      const nightHrs = Math.min(parseFloat(document.getElementById('alba-night').value) || 0, hrs);
+      const tax = parseFloat(document.getElementById('alba-tax').value) || 0;
+      const juhuMode = document.getElementById('alba-juhu').value;
+      const is5Plus = document.getElementById('alba-size').value === '5plus';
+
+      const hasJuhu = juhuMode === 'yes' || (juhuMode === 'auto' && hrs >= 15);
+      const juhuHours = hasJuhu ? Math.min(hrs, 40) / 40 * 8 : 0;
+      const nightBonus = is5Plus ? nightHrs * wage * 0.5 : 0;
+      const weeklyGross = (hrs + juhuHours) * wage + nightBonus;
+      const monthlyGross = weeklyGross * 4.345;
+      const monthlyNet = monthlyGross * (1 - tax);
+      const effHourly = hrs > 0 ? (weeklyGross * (1 - tax)) / hrs : 0;
+
+      document.getElementById('alba-res').innerHTML = `
+        <div class="result-main pill-ok">월 실수령 약 ${Math.round(monthlyNet).toLocaleString()}원</div>
+        <div class="result-desc">주휴수당 ${hasJuhu ? '포함' : '미포함'} · 야간가산 주 ${Math.round(nightBonus).toLocaleString()}원 · 실질 세후 시급 <b>${Math.round(effHourly).toLocaleString()}원</b></div>
+        <div class="stat-row">
+          <div class="stat"><div class="k">주급(세전)</div><div class="v">${Math.round(weeklyGross).toLocaleString()}원</div></div>
+          <div class="stat"><div class="k">주휴수당(주)</div><div class="v">${Math.round(juhuHours * wage).toLocaleString()}원</div></div>
+          <div class="stat"><div class="k">공제액(월)</div><div class="v">-${Math.round(monthlyGross * tax).toLocaleString()}원</div></div>
+        </div>`;
+      lastText.alba = `[알바 계산] 시급 ${wage.toLocaleString()}원 · 주 ${hrs}시간(야간 ${nightHrs}h) → 월 실수령 약 ${Math.round(monthlyNet).toLocaleString()}원`;
+    }
+
+    function calcLive() {
+      const rent = parseFloat(document.getElementById('live-rent').value) || 0;
+      const extra = parseFloat(document.getElementById('live-extra').value) || 0;
+      const trans = parseFloat(document.getElementById('live-trans').value) || 0;
+      const t = parseFloat(document.getElementById('live-time').value) || 0;
+      const days = parseFloat(document.getElementById('live-days').value) || 0;
+      const hourly = parseFloat(document.getElementById('live-hourly').value) || 0;
+
+      const jachwiCost = rent + extra;
+      const commuteHours = t * days;
+      const timeCost = Math.round((commuteHours * hourly) / 10000);
+      const commuteTotal = trans + timeCost;
+      const diff = jachwiCost - commuteTotal;
+      const winner = diff > 0 ? `통학이 월 ${diff}만원 유리` : diff < 0 ? `자취가 월 ${Math.abs(diff)}만원 유리` : '두 선택지 비용 동일';
+
+      document.getElementById('live-res').innerHTML = `
+        <div class="result-main">${winner}</div>
+        <div class="result-desc">한 달 통학으로 길에서 보내는 시간은 <b>${commuteHours.toFixed(1)}시간</b>(약 ${timeCost}만원 가치)입니다.</div>
+        <div class="stat-row">
+          <div class="stat"><div class="k">자취 월 지출</div><div class="v">${jachwiCost}만원</div></div>
+          <div class="stat"><div class="k">통학(교통+시간)</div><div class="v">${commuteTotal}만원</div></div>
+          <div class="stat"><div class="k">월 통학시간</div><div class="v">${commuteHours.toFixed(1)}h</div></div>
+        </div>`;
+      lastText.live = `[자취 vs 통학] 자취 ${jachwiCost}만원 vs 통학(시간가치 포함) ${commuteTotal}만원 → ${winner}`;
+    }
+
+    function calcText() {
+      const v = document.getElementById('txt-input').value;
+      const withSpace = v.length;
+      const noSpace = v.replace(/\s/g, '').length;
+      const words = v.trim() ? v.trim().split(/\s+/).length : 0;
+      const orig = (withSpace / 200).toFixed(1);
+      const a4 = (noSpace / 1600).toFixed(2);
+      document.getElementById('t-with').textContent = `${withSpace.toLocaleString()}자`;
+      document.getElementById('t-no').textContent = `${noSpace.toLocaleString()}자`;
+      document.getElementById('t-words').textContent = `${words.toLocaleString()}개`;
+      document.getElementById('t-orig').textContent = `${orig}매`;
+      document.getElementById('t-a4').innerHTML = `📄 A4 용지 환산 (11pt · 줄간격 160% 기준 약 1,600자/장): <b>약 ${a4}장</b>`;
+      lastText.text = `[글자수] 공백 포함 ${withSpace}자 / 공백 제외 ${noSpace}자 / 단어 ${words}개 / A4 약 ${a4}장`;
+    }
+    function clearText() { document.getElementById('txt-input').value = ''; calcText(); }
+    function copyTextCount() { safeCopy(lastText.text || ''); }
+    function copyResult(key) { safeCopy(lastText[key] || ''); }
+
+    renderCourses(); calcGPA(); calcAbs(); calcAlba(); calcLive(); calcText();
+  </script>
+</body>
+</html>
