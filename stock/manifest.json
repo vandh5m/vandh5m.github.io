@@ -1,0 +1,29 @@
+{
+  "name": "실전 모의투자",
+  "short_name": "모의투자",
+  "description": "국내 주식을 1,000만 P 시드로 연습하는 나만의 모의투자 앱. 실시간 시세·차트·가치투자 분석을 한 화면에서.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/stock/",
+  "scope": "/stock/",
+  "display": "standalone",
+  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "categories": ["finance", "education", "productivity"],
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
