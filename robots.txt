@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vandh5m.github.io/Campus-kit/sitemap.xml
