@@ -204,6 +204,57 @@
   .down { color: var(--down); }
   .flat { color: var(--flat); }
 
+  /* 계좌 전환 세그먼트 (내 계좌 / 쌀쌀이 계좌) */
+  .seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    background: var(--card);
+    padding: 5px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    margin-bottom: 12px;
+  }
+
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 11px 6px;
+    border-radius: 10px;
+    font-size: 14.5px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    text-align: center;
+  }
+
+  .seg-btn.active { background: var(--text); color: #ffffff; }
+  .seg-btn.ai.active { background: linear-gradient(135deg, #6d28d9, #8b5cf6); }
+
+  @media (min-width: 720px) {
+    .seg-btn { font-size: 15.5px; padding: 12px 8px; }
+  }
+
+  .period-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent-bg);
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 12.5px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
   /* Tabs */
   .tabs {
     display: grid;
@@ -962,10 +1013,18 @@
   <button class="icon-btn accent" id="api-open-btn" type="button">연결하기</button>
 </div>
 
+<div class="seg" id="account-seg">
+  <button class="seg-btn active" data-acc="me" type="button">👤 내 계좌</button>
+  <button class="seg-btn ai" data-acc="ai" type="button">🤖 쌀쌀이 1개월 계좌</button>
+</div>
+
 <div class="hero-card">
   <div class="hero-label">
-    <span>내 총 평가자산 (개인재화)</span>
-    <span id="seed-info" class="mono">원금 10,000,000 P</span>
+    <span id="hero-label-text">내 총 평가자산 (개인재화)</span>
+    <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+      <span id="period-badge" class="period-badge mono" style="display:none;">-</span>
+      <span id="seed-info" class="mono">원금 10,000,000 P</span>
+    </span>
   </div>
   <div class="hero-total mono" id="total-asset">- P</div>
   <div class="hero-pnl mono" id="total-pnl">평가손익 계산 중...</div>
@@ -1105,7 +1164,7 @@
     <div class="sub-tabs">
       <button class="sub-tab-btn active" data-sub="chart" type="button">📈 차트·기술</button>
       <button class="sub-tab-btn" data-sub="value" type="button">💎 가치투자</button>
-      <button class="sub-tab-btn" data-sub="order" type="button">🛒 매수·매도</button>
+      <button class="sub-tab-btn" data-sub="order" id="subtab-order" type="button">🛒 매수·매도</button>
     </div>
 
     <!-- Chart Subtab -->
@@ -1185,6 +1244,13 @@
 
     <!-- Order Subtab -->
     <div id="sub-order" style="display:none;">
+      <div id="order-lock" style="display:none;flex-direction:column;align-items:center;gap:8px;padding:26px 18px;background:var(--card-2);border:1px dashed var(--border);border-radius:16px;text-align:center;">
+        <div style="font-size:30px;">🤖</div>
+        <strong style="font-size:16px;color:var(--text);">🤖 쌀쌀이가 직접 운용 중인 계좌예요</strong>
+        <div style="font-size:14px;color:var(--muted);line-height:1.65;">이 계좌는 쌀쌀이가 매매하고 근거를 남겨요.<br>매매 사유는 홈의 <b>📝 쌀쌀이의 매매 근거</b> 카드와 체결내역 탭에서 볼 수 있어요.<br>직접 사고팔려면 위에서 <b>👤 내 계좌</b>로 돌아가세요.</div>
+      </div>
+
+      <div id="order-form">
       <div class="side-switch">
         <button class="side-btn buy active" id="side-buy" type="button">매수</button>
         <button class="side-btn sell" id="side-sell" type="button">매도</button>
@@ -1220,6 +1286,7 @@
       </div>
 
       <button class="submit-btn buy" id="order-submit" type="button">매수 체결하기</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1502,6 +1569,8 @@ function resetAccount(seed) {
 
 const state = {
   portfolio: loadPortfolio(),
+  account: "me", // "me" | "ai" — 내 계좌 / 쌀쌀이 1개월 계좌
+  ai: { loaded: false, loading: false, error: null, fetchedAt: 0, data: null },
   apiOk: null,
   quotes: {},
   autoRefresh: true,
@@ -1549,30 +1618,141 @@ function getTrends(code) {
 }
 function saveTrends(code, arr) { localStorage.setItem(`tr:${code}`, JSON.stringify(arr)); }
 
+/* ════════════════════ 쌀쌀이 1개월 계좌 (AI 운용 구경) ════════════════════ */
+const AI_JSON_URL = "./ai-portfolio.json";
+
+function escHtml(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function normalizeAiPortfolio(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const num = (v) => Number(v) || 0;
+  const holdings = Array.isArray(src.holdings) ? src.holdings.filter((h) => h && h.code && num(h.qty) > 0).map((h) => ({
+    code: String(h.code), name: String(h.name || h.code), qty: Math.round(num(h.qty)), avg_price: num(h.avg_price)
+  })) : [];
+  const trades = Array.isArray(src.trades) ? src.trades.map((t) => ({
+    created_at: String(t.created_at || ""), code: String(t.code || ""), name: String(t.name || ""),
+    side: t.side === "sell" ? "sell" : "buy", qty: Math.round(num(t.qty)), price: Math.round(num(t.price)),
+    amount: Math.round(num(t.amount) || (num(t.qty) * num(t.price))),
+    memo: String(t.memo || "")
+  })) : [];
+  const notes = Array.isArray(src.notes) ? src.notes.map((n) => ({
+    created_at: String(n.created_at || ""), code: String(n.code || ""), name: String(n.name || ""),
+    title: String(n.title || ""), body: String(n.body || "")
+  })) : [];
+  return {
+    account_id: String(src.account_id || "ai_1m"),
+    label: String(src.label || "🤖 쌀쌀이 1개월 계좌"),
+    period: String(src.period || ""),
+    start_date: String(src.start_date || ""),
+    end_date: String(src.end_date || ""),
+    seed: num(src.seed) || 10000000,
+    cash: num(src.cash),
+    holdings: holdings,
+    trades: trades,
+    notes: notes,
+    updated_at: String(src.updated_at || "")
+  };
+}
+
+async function loadAiPortfolio() {
+  if (state.ai.loading) return;
+  state.ai.loading = true;
+  state.ai.error = null;
+  try {
+    const res = await fetch(`${AI_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    state.ai.data = normalizeAiPortfolio(await res.json());
+  } catch (e) {
+    state.ai.error = "쌀쌀이 계좌 데이터를 불러오지 못했어요";
+    if (!state.ai.data) state.ai.data = normalizeAiPortfolio({});
+    showToast("쌀쌀이 계좌 데이터를 불러오지 못했어요");
+  } finally {
+    state.ai.loaded = true;
+    state.ai.loading = false;
+    state.ai.fetchedAt = Date.now();
+  }
+  renderAll();
+  refreshQuotes();
+}
+
+function aiDday(data) {
+  if (!data || !data.end_date) return null;
+  const DAY = 86400000;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const end = new Date(`${data.end_date}T00:00:00`);
+  if (isNaN(end.getTime())) return null;
+  const start = data.start_date ? new Date(`${data.start_date}T00:00:00`) : null;
+  const remain = Math.round((end - today) / DAY);
+  const beforeStart = !!(start && !isNaN(start.getTime()) && today < start);
+  return { remain: remain, beforeStart: beforeStart, startIn: beforeStart ? Math.round((start - today) / DAY) : 0 };
+}
+
+function aiQuoteOf(code) {
+  const q = state.quotes[code];
+  return q && q.price ? q : null;
+}
+
 function renderHero() {
+  const isAi = state.account === "ai";
+  const data = state.ai.data;
   const p = state.portfolio;
+  const holdings = isAi ? (data ? data.holdings : []) : p.holdings;
+  const cash = isAi ? (data ? data.cash : 0) : p.cash;
+  const seed = isAi ? (data ? data.seed : 0) : p.total_deposited;
+
   let stockVal = 0;
-  for (const h of p.holdings) {
-    const q = state.quotes[h.code];
-    const px = q ? q.price : h.avg_price;
+  for (const h of holdings) {
+    const q = isAi ? aiQuoteOf(h.code) : state.quotes[h.code];
+    const px = (q && q.price) ? q.price : h.avg_price;
     stockVal += px * h.qty;
   }
-  const total = p.cash + stockVal;
-  const pnl = total - p.total_deposited;
-  const pnlPct = p.total_deposited > 0 ? (pnl / p.total_deposited) * 100 : 0;
+  const total = cash + stockVal;
+  const pnl = total - seed;
+  const pnlPct = seed > 0 ? (pnl / seed) * 100 : 0;
 
-  document.getElementById("seed-info").textContent = `원금 ${fmt(p.total_deposited)} P`;
+  document.getElementById("hero-label-text").textContent = isAi
+    ? "🤖 쌀쌀이 1개월 계좌 총 평가자산"
+    : "내 총 평가자산 (개인재화)";
+
+  const badge = document.getElementById("period-badge");
+  if (isAi) {
+    badge.style.display = "inline-flex";
+    const dd = data ? aiDday(data) : null;
+    badge.textContent = dd ? (dd.remain > 0 ? `D-${dd.remain}` : (dd.remain === 0 ? "D-DAY" : "종료")) : "-";
+    badge.title = (data && data.period) ? data.period : "";
+    document.getElementById("seed-info").textContent = (data && data.period) ? data.period : "1개월 단기 운용";
+  } else {
+    badge.style.display = "none";
+    document.getElementById("seed-info").textContent = `원금 ${fmt(p.total_deposited)} P`;
+  }
+
+  if (isAi && !data) {
+    document.getElementById("total-asset").textContent = "불러오는 중...";
+    document.getElementById("total-pnl").className = "hero-pnl mono flat";
+    document.getElementById("total-pnl").textContent = "🤖 쌀쌀이 계좌를 불러오고 있어요";
+    document.getElementById("cash-val").textContent = "- P";
+    document.getElementById("stock-val").textContent = "- P";
+    document.getElementById("hold-count").textContent = "-종목";
+    return;
+  }
+
   document.getElementById("total-asset").textContent = `${fmt(total)} P`;
   const pnlEl = document.getElementById("total-pnl");
   pnlEl.className = `hero-pnl mono ${clsOf(pnl)}`;
   pnlEl.textContent = `${signOf(pnl)}${fmt(pnl)} P (${signOf(pnlPct)}${pnlPct.toFixed(2)}%)`;
 
-  document.getElementById("cash-val").textContent = `${fmt(p.cash)} P`;
+  document.getElementById("cash-val").textContent = `${fmt(cash)} P`;
   document.getElementById("stock-val").textContent = `${fmt(stockVal)} P`;
-  document.getElementById("hold-count").textContent = `${p.holdings.length}종목`;
+  document.getElementById("hold-count").textContent = `${holdings.length}종목`;
 }
 
 function renderHome() {
+  if (state.account === "ai") { renderAiHome(); return; }
   const p = state.portfolio;
   const wrap = document.getElementById("tab-home");
 
@@ -1647,6 +1827,74 @@ function renderHome() {
   });
 }
 
+function renderAiHome() {
+  const wrap = document.getElementById("tab-home");
+  const data = state.ai.data;
+  if (!data) {
+    wrap.innerHTML = `<div class="empty-box">🤖 쌀쌀이 계좌를 불러오는 중...</div>`;
+    return;
+  }
+
+  const holdingsHtml = data.holdings.length
+    ? data.holdings.map((h) => {
+        const q = aiQuoteOf(h.code);
+        const px = q ? q.price : Math.round(h.avg_price);
+        const val = px * h.qty;
+        const pnl = (px - h.avg_price) * h.qty;
+        const pct = h.avg_price > 0 ? ((px - h.avg_price) / h.avg_price) * 100 : 0;
+        const c = clsOf(pnl);
+        return `
+          <div class="stock-row" data-code="${escHtml(h.code)}">
+            <div class="stock-left">
+              <div class="stock-name-line">
+                <span class="stock-name">${escHtml(h.name)}</span>
+                <span class="stock-code mono">${escHtml(h.code)}</span>
+              </div>
+              <div class="stock-meta mono">${fmt(h.qty)}주 · 평단 ${fmt(h.avg_price)}원</div>
+            </div>
+            <div class="stock-right">
+              <div class="stock-price mono">${fmt(val)} P</div>
+              <div class="badge-pct mono ${c}">${signOf(pnl)}${fmt(pnl)} (${signOf(pct)}${pct.toFixed(2)}%)</div>
+            </div>
+          </div>`;
+      }).join("")
+    : `<div class="empty-box">아직 보유 종목이 없어요.<br>${escHtml((data.start_date || "2026-12-14").replace(/-/g, "."))} 장 시작과 함께 첫 매수를 기록할 예정이에요.</div>`;
+
+  const notesHtml = data.notes.length
+    ? data.notes.map((n) => `
+        <div style="padding:16px;border-bottom:1px solid var(--border);">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">
+            <strong style="font-size:16px;color:var(--text);">${escHtml(n.title || "운용 메모")}</strong>
+            <span class="stock-code mono">${escHtml(n.created_at)}${n.name ? ` · ${escHtml(n.name)}` : ""}</span>
+          </div>
+          <div style="font-size:14.5px;color:var(--muted);margin-top:6px;line-height:1.65;white-space:pre-wrap;">${escHtml(n.body)}</div>
+        </div>`).join("")
+    : `<div class="empty-box">아직 남긴 매매 근거가 없어요.</div>`;
+
+  wrap.innerHTML = `
+    <div class="wide-grid">
+      <div>
+        <div class="section-title">
+          <span class="title-font">🤖 쌀쌀이 보유 종목</span>
+          <span class="section-sub">${data.holdings.length}개</span>
+        </div>
+        ${data.holdings.length ? `<div class="list-card">${holdingsHtml}</div>` : holdingsHtml}
+      </div>
+      <div>
+        <div class="section-title">
+          <span class="title-font">📝 쌀쌀이의 매매 근거</span>
+          <span class="section-sub">매수·매도마다 기록</span>
+        </div>
+        ${data.notes.length ? `<div class="list-card">${notesHtml}</div>` : notesHtml}
+      </div>
+    </div>
+    <div class="stock-meta mono" style="text-align:right;margin-top:10px;">데이터 갱신 ${escHtml(data.updated_at || "-")} · 원금 ${fmt(data.seed)} P</div>`;
+
+  wrap.querySelectorAll(".stock-row").forEach((el) => {
+    el.addEventListener("click", () => openStockModal(el.dataset.code));
+  });
+}
+
 function renderMarket() {
   const m = state.market;
   const maxPage = Math.max(1, Math.ceil((m.totalCount || 40) / m.pageSize));
@@ -1685,6 +1933,7 @@ function renderMarket() {
 }
 
 function renderTrades() {
+  if (state.account === "ai") { renderAiTrades(); return; }
   const trades = state.portfolio.trades;
   const wrap = document.getElementById("tab-trades");
   if (!trades.length) {
@@ -1719,15 +1968,76 @@ function renderTrades() {
   });
 }
 
+function renderAiTrades() {
+  const wrap = document.getElementById("tab-trades");
+  const data = state.ai.data;
+  if (!data) {
+    wrap.innerHTML = `<div class="empty-box">🤖 쌀쌀이 계좌를 불러오는 중...</div>`;
+    return;
+  }
+  const trades = data.trades;
+  if (!trades.length) {
+    wrap.innerHTML = `<div class="empty-box">아직 체결된 매매가 없어요.<br>${escHtml((data.start_date || "2026-12-14").replace(/-/g, "."))} 장 시작부터 매매 내역과 사유를 함께 남깁니다.</div>`;
+    return;
+  }
+  wrap.innerHTML = `<div class="list-card">${trades.map((t) => {
+    const isBuy = t.side === "buy";
+    const sideLabel = isBuy ? "매수" : "매도";
+    const sideCls = isBuy ? "up" : "down";
+    return `
+      <div class="stock-row" data-code="${escHtml(t.code)}">
+        <div class="stock-left">
+          <div class="stock-name-line">
+            <span class="badge-pct ${sideCls}" style="margin:0;">${sideLabel}</span>
+            <span class="stock-name">${escHtml(t.name || t.code)}</span>
+          </div>
+          <div class="stock-meta mono">${escHtml(t.created_at)} · ${fmt(t.qty)}주 @ ${fmt(t.price)}원</div>
+          ${t.memo ? `<div style="font-size:13.5px;color:var(--muted);margin-top:6px;line-height:1.6;">💬 ${escHtml(t.memo)}</div>` : ""}
+        </div>
+        <div class="stock-right">
+          <div class="stock-price mono">${fmt(t.amount)} P</div>
+        </div>
+      </div>`;
+  }).join("")}</div>`;
+
+  wrap.querySelectorAll(".stock-row").forEach((el) => {
+    el.addEventListener("click", () => openStockModal(el.dataset.code));
+  });
+}
+
 function renderAll() {
+  applyAccountMode();
   renderHero();
   renderHome();
   renderTrades();
 }
 
+function applyAccountMode() {
+  const isAi = state.account === "ai";
+  document.querySelectorAll(".seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.acc === state.account);
+  });
+
+  const orderForm = document.getElementById("order-form");
+  const lock = document.getElementById("order-lock");
+  if (orderForm) orderForm.style.display = isAi ? "none" : "";
+  if (lock) lock.style.display = isAi ? "flex" : "none";
+
+  const orderTab = document.getElementById("subtab-order");
+  if (orderTab) orderTab.textContent = isAi ? "🔒 매수·매도" : "🛒 매수·매도";
+
+  const wallet = document.getElementById("wallet-btn");
+  if (wallet) wallet.style.display = isAi ? "none" : "";
+}
+
 async function refreshQuotes() {
   const p = state.portfolio;
-  const codes = [...new Set([...p.holdings.map((h) => h.code), ...p.watchlist.map((w) => w.code)])];
+  const aiHoldings = (state.ai.data && state.ai.data.holdings) ? state.ai.data.holdings : [];
+  const codes = [...new Set([
+    ...p.holdings.map((h) => h.code),
+    ...p.watchlist.map((w) => w.code),
+    ...aiHoldings.map((h) => h.code)
+  ])];
   if (!codes.length) return;
   try {
     const res = await apiFetch(`api/quotes?codes=${encodeURIComponent(codes.join(","))}`);
@@ -2396,7 +2706,9 @@ async function fetchStockDetail(includeFund = true) {
 
 async function openStockModal(code) {
   const cached = state.quotes[code];
-  const wlItem = state.portfolio.watchlist.find((w) => w.code === code) || state.portfolio.holdings.find((h) => h.code === code);
+  const wlItem = state.portfolio.watchlist.find((w) => w.code === code)
+    || state.portfolio.holdings.find((h) => h.code === code)
+    || ((state.ai.data && state.ai.data.holdings) ? state.ai.data.holdings.find((h) => h.code === code) : null);
   state.modal.open = true;
   state.modal.code = code;
   state.modal.fund = null;
@@ -2814,6 +3126,21 @@ document.querySelectorAll(".tab-btn").forEach((btn) => {
     if (t === "market" && !state.market.loaded) loadMarket();
     if (t === "discover" && !discov.loaded) loadDiscover();
     if (t === "sectors" && !secState.loaded) loadSectors();
+  });
+});
+
+// 계좌 전환: 👤 내 계좌 ↔ 🤖 쌀쌀이 1개월 계좌
+document.querySelectorAll("#account-seg .seg-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const acc = btn.dataset.acc === "ai" ? "ai" : "me";
+    if (acc === state.account) return;
+    state.account = acc;
+    renderAll();
+    if (acc === "ai") {
+      loadAiPortfolio();
+    } else {
+      refreshQuotes();
+    }
   });
 });
 
@@ -3306,6 +3633,9 @@ document.getElementById("auto-toggle").addEventListener("click", () => {
 
 async function autoTick() {
   if (!state.autoRefresh || document.visibilityState !== "visible") return;
+  if (state.account === "ai" && state.ai.loaded && (Date.now() - (state.ai.fetchedAt || 0)) > 30000) {
+    await loadAiPortfolio();
+  }
   await refreshQuotes();
   if (state.activeTab === "market" && !document.getElementById("search-input").value.trim()) {
     await loadMarket();
