@@ -1219,7 +1219,7 @@
     <div class="sheet-head">
       <div>
         <strong class="title-font" style="font-size:20px;">⚙️ 시세 서버 연결</strong>
-        <div class="stock-meta">Cloudflare Workers에 worker.js를 한 번 배포하고 주소만 붙여넣으면 끝나요.</div>
+        <div class="stock-meta">기본 시세 서버(<code class="inline">tiny-smoke-c388</code>)가 미리 연결되어 있어요. 다른 서버를 쓰려면 아래 주소를 바꾸세요.</div>
       </div>
       <button class="close-btn" id="api-close" type="button">✕</button>
     </div>
@@ -1259,6 +1259,7 @@
    - 계좌/보유/체결/관심종목은 이 기기 브라우저(localStorage)에만 저장됩니다.
    ════════════════════════════════════════════════════════════════ */
 const API_KEY = "mt_api_base_v1";
+const DEFAULT_API_BASE = "https://tiny-smoke-c388.tlsghdrl08.workers.dev";
 const PF_KEY = "mt_portfolio_v1";
 const PF_VERSION = 1;
 const DEFAULT_WATCHLIST = [
@@ -1273,7 +1274,13 @@ const DEFAULT_WATCHLIST = [
 ];
 
 function getApiBase() {
-  try { return (localStorage.getItem(API_KEY) || "").trim().replace(/\/+$/, ""); } catch (e) { return ""; }
+  // 저장된 주소가 없으면 기본 시세 서버를 바로 사용합니다.
+  // (설정에서 주소를 지우고 저장하면 빈 문자열이 저장되어 연결이 해제됩니다.)
+  try {
+    const saved = localStorage.getItem(API_KEY);
+    if (saved === null) return DEFAULT_API_BASE;
+    return saved.trim().replace(/\/+$/, "");
+  } catch (e) { return DEFAULT_API_BASE; }
 }
 function setApiBase(v) {
   try { localStorage.setItem(API_KEY, (v || "").trim().replace(/\/+$/, "")); } catch (e) {}
