@@ -291,6 +291,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    min-width: 0;
     padding: 16px;
     border-bottom: 1px solid var(--border);
     cursor: pointer;
@@ -893,7 +894,7 @@
     .sector-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
   }
 
-  @media (min-width: 1380px) {
+  @media (min-width: 1600px) {
     #discover-list .list-card,
     #sector-stock-list .list-card { grid-template-columns: 1fr 1fr 1fr; }
   }
