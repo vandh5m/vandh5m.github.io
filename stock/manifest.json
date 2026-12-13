@@ -7,11 +7,19 @@
   "start_url": "/stock/",
   "scope": "/stock/",
   "display": "standalone",
-  "display_override": ["standalone", "fullscreen", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "fullscreen",
+    "minimal-ui"
+  ],
   "orientation": "any",
-  "background_color": "#0b0e14",
-  "theme_color": "#0b0e14",
-  "categories": ["finance", "education", "productivity"],
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "categories": [
+    "finance",
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "icon.png",
