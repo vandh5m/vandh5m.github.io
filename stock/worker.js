@@ -13,7 +13,7 @@
  * 엔드포인트 (mock-stock app.py와 동일):
  *   GET /api/ping
  *   GET /api/quotes?codes=005930,000660
- *   GET /api/stock/<code>?tf=day&count=180&fund=1
+ *   GET /api/stock/<code>?tf=day&count=180&fund=1   (tf: day|week|month|year|min5|min15|min30|min60)
  *   GET /api/chart/<code>?tf=day&count=180
  *   GET /api/search?q=삼성
  *   GET /api/market?market=KOSPI&sort=cap&page=1
@@ -173,6 +173,342 @@ async function fetchQuote(code) {
   } catch (e) {
     return { code: code, ok: false };
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* 분봉(5·15·30·60분) · 년봉 차트                                       */
+/* ------------------------------------------------------------------ */
+
+const MIN_TF = { min5: 5, min15: 15, min30: 30, min60: 60 };
+const SESSION_START = 9 * 60; // 09:00 KST
+const SESSION_END = 15 * 60 + 30; // 15:30 KST
+let LAST_YAHOO_ERROR = "";
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function kstPartsFromMs(ms) {
+  const d = new Date(ms + 9 * 3600 * 1000);
+  return {
+    y: d.getUTCFullYear(),
+    mo: d.getUTCMonth() + 1,
+    d: d.getUTCDate(),
+    h: d.getUTCHours(),
+    mi: d.getUTCMinutes(),
+  };
+}
+
+/** 정규장(09:00~15:30) 안에서만 봉을 만든다. 봉 마감 시각(endMin)이 라벨이 된다. */
+function sessionBucket(minOfDay, minutes) {
+  if (minOfDay < SESSION_START || minOfDay >= SESSION_END) return null;
+  const startMin = SESSION_START + Math.floor((minOfDay - SESSION_START) / minutes) * minutes;
+  return { startMin: startMin, endMin: Math.min(startMin + minutes, SESSION_END) };
+}
+
+/** 네이버 1분봉 — 최근 6거래일치(약 2,700봉)를 준다. */
+async function fetchMinute1m(code) {
+  const url =
+    "https://api.stock.naver.com/chart/domestic/item/" +
+    encodeURIComponent(code) +
+    "/minute?startDateTime=19900101";
+  const arr = await fetchJson(url, 12000, { Referer: "https://m.stock.naver.com/" });
+  return Array.isArray(arr) ? arr : [];
+}
+
+/** 네이버 1분봉을 목표 간격으로 묶어 map에 채우고, 채운 날짜 집합을 돌려준다. */
+function collectNaverMinuteBars(rows, minutes, map) {
+  const days = new Set();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i] || {};
+    const dt = String(r.localDateTime || "");
+    if (dt.length < 12) continue;
+    const dayKey = dt.slice(0, 8);
+    const mod = parseInt(dt.slice(8, 10), 10) * 60 + parseInt(dt.slice(10, 12), 10);
+    const bucket = sessionBucket(mod, minutes);
+    if (!bucket) continue;
+    const o = toFloat(r.openPrice);
+    const h = toFloat(r.highPrice);
+    const l = toFloat(r.lowPrice);
+    const c = toFloat(r.currentPrice);
+    const v = toInt(r.accumulatedTradingVolume);
+    if (!c) continue;
+    const key = dayKey + ":" + bucket.endMin;
+    days.add(dayKey);
+    const bar = map.get(key);
+    if (!bar) {
+      map.set(key, {
+        dayKey: dayKey,
+        endMin: bucket.endMin,
+        open: o,
+        high: h,
+        low: l,
+        close: c,
+        volume: v,
+        firstMin: mod,
+      });
+    } else {
+      if (h > bar.high) bar.high = h;
+      if (bar.low === 0 || l < bar.low) bar.low = l;
+      bar.close = c;
+      bar.volume += v;
+      if (mod < bar.firstMin) {
+        bar.open = o;
+        bar.firstMin = mod;
+      }
+    }
+  }
+  return days;
+}
+
+/** 코스피는 .KS, 코스닥은 .KQ — 네이버 종목 정보의 거래소 이름으로 판단한다. */
+async function yahooSuffix(code) {
+  try {
+    const d = await fetchJson(
+      "https://m.stock.naver.com/api/stock/" + encodeURIComponent(code) + "/basic",
+      6000
+    );
+    const ex = String(d.stockExchangeName || "").toUpperCase();
+    if (ex.indexOf("KOSDAQ") >= 0 || ex.indexOf("코스닥") >= 0) return "KQ";
+    if (ex.indexOf("KOSPI") >= 0 || ex.indexOf("유가") >= 0 || ex.indexOf("코스피") >= 0) return "KS";
+  } catch (e) {
+    /* 거래소 정보를 못 받으면 아래에서 두 접미사를 모두 시도한다 */
+  }
+  return "";
+}
+
+const yahooCache = new Map(); // url -> { t, bars } (워커 인스턴스 안에서만 쓰는 90초 캐시)
+
+/** Yahoo Finance 분봉 — 과거 구간(최대 60분봉 2년, 그 외 60일)을 채운다. */
+async function fetchYahooMinuteBars(symbol, minutes, want) {
+  const iv = minutes <= 5 ? "5m" : minutes <= 15 ? "15m" : minutes <= 30 ? "30m" : "60m";
+  const perDay = Math.floor((SESSION_END - SESSION_START) / minutes) || 1;
+  const tradingDays = Math.ceil(want / perDay) + 5;
+  let calDays = Math.ceil(tradingDays * 1.45) + 10;
+  const maxDays = minutes >= 60 ? 720 : 55;
+  if (calDays > maxDays) calDays = maxDays;
+  const now = Math.floor(Date.now() / 1000);
+  const anchor = Math.floor(now / 3600) * 3600; // 캐시가 같은 시간대 요청에 재사용된다
+  const url =
+    "https://query1.finance.yahoo.com/v8/finance/chart/" +
+    encodeURIComponent(symbol) +
+    "?interval=" +
+    iv +
+    "&period1=" +
+    (anchor - calDays * 86400) +
+    "&period2=" +
+    (anchor + 86400);
+  const hit = yahooCache.get(url);
+  if (hit && Date.now() - hit.t < 90000) return hit.bars;
+  const d = await fetchJson(url, 12000);
+  const res = d && d.chart && d.chart.result && d.chart.result[0];
+  if (!res || !res.timestamp) return [];
+  const q = (res.indicators && res.indicators.quote && res.indicators.quote[0]) || {};
+  const out = [];
+  for (let i = 0; i < res.timestamp.length; i++) {
+    const o = q.open ? q.open[i] : null;
+    const h = q.high ? q.high[i] : null;
+    const l = q.low ? q.low[i] : null;
+    const c = q.close ? q.close[i] : null;
+    if (o === null || h === null || l === null || c === null) continue;
+    const p = kstPartsFromMs(res.timestamp[i] * 1000);
+    const bucket = sessionBucket(p.h * 60 + p.mi, minutes);
+    if (!bucket) continue;
+    const v = q.volume && q.volume[i] !== null ? q.volume[i] : 0;
+    // Yahoo가 장 마감 뒤 빈자리로 넣는 봉(거래량 0, 시=고=저=종)
+    if (!v && o === h && h === l && l === c) continue;
+    out.push({
+      dayKey: "" + p.y + pad2(p.mo) + pad2(p.d),
+      endMin: bucket.endMin,
+      open: o,
+      high: h,
+      low: l,
+      close: c,
+      volume: v,
+    });
+  }
+  if (yahooCache.size > 12) yahooCache.clear();
+  yahooCache.set(url, { t: Date.now(), bars: out });
+  return out;
+}
+
+function sortedMinuteBars(map) {
+  const arr = Array.from(map.values()).sort((a, b) => {
+    if (a.dayKey !== b.dayKey) return a.dayKey < b.dayKey ? -1 : 1;
+    return a.endMin - b.endMin;
+  });
+  return arr.map((b) => {
+    const mm = b.dayKey.slice(4, 6);
+    const dd = b.dayKey.slice(6, 8);
+    const hh = pad2(Math.floor(b.endMin / 60));
+    const mi = pad2(b.endMin % 60);
+    return {
+      date: b.dayKey.slice(2, 4) + "/" + mm + "/" + dd + " " + hh + ":" + mi,
+      label: mm + "." + dd + " " + hh + ":" + mi,
+      open: Math.round(b.open),
+      high: Math.round(b.high),
+      low: Math.round(b.low),
+      close: Math.round(b.close),
+      volume: Math.round(b.volume),
+    };
+  });
+}
+
+/** Yahoo 분봉을 안전하게 시도한다(없는 티커·오류는 빈 배열). 짧게 한 번 더 재시도한다. */
+async function tryYahooMinuteBars(symbol, minutes, want, attempts) {
+  const tries = attempts || 2;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const bars = await fetchYahooMinuteBars(symbol, minutes, want);
+      if (bars.length) return bars;
+    } catch (e) {
+      LAST_YAHOO_ERROR = symbol + " " + String(e && e.message ? e.message : e);
+    }
+    if (i + 1 < tries) await new Promise((r) => setTimeout(r, 250));
+  }
+  return [];
+}
+
+/**
+ * 분봉 차트.
+ *  - 최근 6거래일: 네이버 1분봉을 묶어 만든 봉(토스와 같은 '봉 마감 시각' 라벨, 15:30 봉 포함)
+ *  - 그 이전: Yahoo Finance 분봉(장 마지막 30분 봉은 제공되지 않아 과거 날짜는 15:00 마감)
+ */
+async function fetchMinuteChart(code, minutes, count) {
+  LAST_YAHOO_ERROR = "";
+  const want = Math.max(30, Math.min(parseInt(count, 10) || 400, 800));
+  let yBars = [];
+  try {
+    const suffix = await yahooSuffix(code);
+    const suffixes = suffix ? [suffix, suffix === "KQ" ? "KS" : "KQ"] : ["KS", "KQ"];
+    for (let i = 0; i < suffixes.length; i++) {
+      const bars = await tryYahooMinuteBars(code + "." + suffixes[i], minutes, want);
+      if (bars.length > yBars.length) yBars = bars;
+    }
+  } catch (e) {
+    yBars = [];
+  }
+
+  const map = new Map();
+  for (let i = 0; i < yBars.length; i++) {
+    const b = yBars[i];
+    map.set(b.dayKey + ":" + b.endMin, b);
+  }
+
+  try {
+    const rows = await fetchMinute1m(code);
+    const naverMap = new Map();
+    const naverDays = collectNaverMinuteBars(rows, minutes, naverMap);
+    if (naverDays.size) {
+      Array.from(map.keys()).forEach((k) => {
+        const bar = map.get(k);
+        if (bar && naverDays.has(bar.dayKey)) map.delete(k);
+      });
+      naverMap.forEach((bar, k) => map.set(k, bar));
+    }
+  } catch (e) {
+    /* 네이버 1분봉을 못 받으면 Yahoo 구간만 쓴다 */
+  }
+
+  let all = sortedMinuteBars(map);
+  // 수집 창이 장중에서 시작해 잘린 첫날(봉이 몇 개 안 되는 날)은 버린다
+  if (all.length > 10) {
+    const firstDay = all[0].date.slice(0, 8);
+    let k = 0;
+    while (k < all.length && all[k].date.slice(0, 8) === firstDay) k++;
+    if (k < 4) all = all.slice(k);
+  }
+  return all.slice(Math.max(0, all.length - want));
+}
+
+/** 년봉 — 네이버 월봉(최대 120개월)을 연 단위로 묶는다. 시=첫 달 시가, 종=마지막 달 종가. */
+async function fetchYearChart(code, count) {
+  const want = Math.max(5, Math.min(parseInt(count, 10) || 20, 40));
+  let monthly = [];
+  try {
+    monthly = await fetchChart(code, "month", 120);
+  } catch (e) {
+    monthly = [];
+  }
+  const order = [];
+  const byYear = {};
+  for (let i = 0; i < monthly.length; i++) {
+    const p = monthly[i] || {};
+    const parts = String(p.date || "").split("/");
+    if (parts.length < 2) continue;
+    const yy = parseInt(parts[0], 10);
+    if (!Number.isFinite(yy)) continue;
+    // 거래정지 등으로 가격이 0인 달은 빼고 계산한다
+    if (!(p.close > 0) || !(p.high > 0)) continue;
+    const year = yy < 70 ? 2000 + yy : 1900 + yy;
+    if (!byYear[year]) {
+      byYear[year] = {
+        open: p.open,
+        high: p.high,
+        low: p.low,
+        close: p.close,
+        volume: p.volume || 0,
+      };
+      order.push(year);
+    } else {
+      const b = byYear[year];
+      if (p.high > b.high) b.high = p.high;
+      if (p.low < b.low) b.low = p.low;
+      b.close = p.close;
+      b.volume += p.volume || 0;
+    }
+  }
+  order.sort((a, b) => a - b);
+  const bars = [];
+  let prevClose = null;
+  for (let i = 0; i < order.length; i++) {
+    const y = order[i];
+    const b = byYear[y];
+    if (!(b.close > 0)) continue;
+    bars.push({
+      date: String(y),
+      label: String(y),
+      open: Math.round(b.open),
+      high: Math.round(b.high),
+      low: Math.round(b.low),
+      close: Math.round(b.close),
+      volume: Math.round(b.volume),
+    });
+    prevClose = b.close;
+  }
+  // 중간에 거래가 없던 해는 직전 종가로 평평한 봉을 넣어 축이 끊기지 않게 한다
+  const filled = [];
+  for (let i = 0; i < bars.length; i++) {
+    const bar = bars[i];
+    const curYear = parseInt(bar.date, 10);
+    if (filled.length) {
+      let prevYear = parseInt(filled[filled.length - 1].date, 10);
+      let last = filled[filled.length - 1];
+      while (prevYear + 1 < curYear) {
+        prevYear += 1;
+        filled.push({
+          date: String(prevYear),
+          label: String(prevYear),
+          open: last.close,
+          high: last.close,
+          low: last.close,
+          close: last.close,
+          volume: 0,
+        });
+        last = filled[filled.length - 1];
+      }
+    }
+    filled.push(bar);
+  }
+  return filled.slice(Math.max(0, filled.length - want));
+}
+
+/** tf 값에 따라 일·주·월 / 년 / 분봉 차트를 고른다. */
+async function fetchChartAuto(code, timeframe, count) {
+  const tf = String(timeframe || "day").toLowerCase();
+  if (MIN_TF[tf]) return await fetchMinuteChart(code, MIN_TF[tf], count);
+  if (tf === "year") return await fetchYearChart(code, count);
+  return await fetchChart(code, tf, count);
 }
 
 async function fetchChart(code, timeframe, count) {
@@ -483,7 +819,7 @@ async function apiStock(url, codeRaw) {
   const count = parseInt(url.searchParams.get("count") || "180", 10) || 180;
   const includeFund = (url.searchParams.get("fund") || "1") === "1";
 
-  const tasks = [fetchQuote(code), fetchChart(code, tf, count)];
+  const tasks = [fetchQuote(code), fetchChartAuto(code, tf, count)];
   if (includeFund) tasks.push(fetchFundamentals(code));
   const results = await Promise.all(tasks);
 
@@ -507,8 +843,12 @@ async function apiChart(url, codeRaw) {
   if (!code) return jsonResponse({ error: "종목코드가 올바르지 않아요." }, 400);
   const tf = url.searchParams.get("tf") || "day";
   const count = parseInt(url.searchParams.get("count") || "180", 10) || 180;
-  const points = await fetchChart(code, tf, count);
-  return jsonResponse({ code: code, tf: tf, points: points, fetched_at: kstHms() });
+  const points = await fetchChartAuto(code, tf, count);
+  const body = { code: code, tf: tf, points: points, fetched_at: kstHms() };
+  if ((url.searchParams.get("dbg") || "") === "1") {
+    body.debug = { yahoo_error: LAST_YAHOO_ERROR, bars: points.length };
+  }
+  return jsonResponse(body);
 }
 
 async function apiSearch(url) {

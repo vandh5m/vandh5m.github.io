@@ -578,6 +578,13 @@
     align-items: center;
   }
 
+  .tf-sep {
+    width: 1px;
+    height: 15px;
+    background: #dbe2ea;
+    margin: 0 1px;
+  }
+
   /* 하단지표 버튼 묶음: 좁은 화면에서는 한 줄 가로 스크롤로 정리 */
   .tool-group.subind-group {
     flex: 1 1 auto;
@@ -1245,9 +1252,15 @@
     <div id="sub-chart" class="chart-panel">
       <div class="chart-toolbar">
         <div class="tool-group">
+          <button class="mini-pill" data-tf="min60" type="button" title="60분봉">60분</button>
+          <button class="mini-pill" data-tf="min30" type="button" title="30분봉">30분</button>
+          <button class="mini-pill" data-tf="min15" type="button" title="15분봉">15분</button>
+          <button class="mini-pill" data-tf="min5" type="button" title="5분봉">5분</button>
+          <span class="tf-sep" aria-hidden="true"></span>
           <button class="mini-pill active" data-tf="day" type="button">일봉</button>
           <button class="mini-pill" data-tf="week" type="button">주봉</button>
           <button class="mini-pill" data-tf="month" type="button">월봉</button>
+          <button class="mini-pill" data-tf="year" type="button">년봉</button>
           <button class="mini-pill" data-zoom="60" type="button">60봉</button>
           <button class="mini-pill active" data-zoom="120" type="button">120봉</button>
           <button class="mini-pill" data-zoom="180" type="button">180봉</button>
@@ -1669,6 +1682,9 @@ function resetAccount(seed) {
 /* ── 화면 캔들 수(봉 수) 설정 ───────────────────────────── */
 const CANDLE_MIN = 20;
 const CANDLE_MAX = 300;
+// 봉 단위별로 받아올 봉 수 (이평선 150봉·일목 52봉 앞까지 계산되도록 넉넉히)
+const BARS_BY_TF = { day: 600, week: 320, month: 200, year: 40, min60: 420, min30: 420, min15: 480, min5: 500 };
+const TF_LIST = ["min5", "min15", "min30", "min60", "day", "week", "month", "year"];
 const DEFAULT_VIEW_COUNT = 120;
 const VIEW_COUNT_KEY = "chart_view_count";
 let viewCountSaveTimer = null;
@@ -3194,8 +3210,13 @@ function drawProChart() {
     const v = ((p - currPrice) / currPrice) * 100;
     return `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
   };
-  const dateTxt = (d) => {
-    const s = String(d || "");
+  const barLabelOf = (c) => (c && (c.label || c.date)) || "";
+  const dateTxt = (v) => {
+    if (v && typeof v === "object") {
+      if (v.label) return v.label;
+      v = v.date;
+    }
+    const s = String(v || "");
     const parts = s.split("/");
     const mmdd = parts.length >= 3 ? `${parts[1]}.${parts[2]}` : s;
     return mmdd;
@@ -3221,8 +3242,8 @@ function drawProChart() {
         ctx.fillStyle = color;
         ctx.fillText(txt, x, y);
       };
-      drawTag(`${tagTxt(view[hiIdx].high, view[hiIdx].date)} ↓`, xOf(hiIdx), yOf(view[hiIdx].high) - 9, "#c81e1e");
-      drawTag(`${tagTxt(view[loIdx].low, view[loIdx].date)} ↑`, xOf(loIdx), yOf(view[loIdx].low) + 16, "#1d4ed8");
+      drawTag(`${tagTxt(view[hiIdx].high, view[hiIdx])} ↓`, xOf(hiIdx), yOf(view[hiIdx].high) - 9, "#c81e1e");
+      drawTag(`${tagTxt(view[loIdx].low, view[loIdx])} ↑`, xOf(loIdx), yOf(view[loIdx].low) + 16, "#1d4ed8");
       ctx.restore();
     }
   }
@@ -3262,7 +3283,7 @@ function drawProChart() {
   ctx.fillStyle = "#475569";
   [0, Math.floor(n / 2), n - 1].forEach((i) => {
     if (!view[i]) return;
-    const txt = view[i].date;
+    const txt = barLabelOf(view[i]);
     const tw = ctx.measureText(txt).width;
     const tx = Math.min(W - padR - tw, Math.max(padL, xOf(i) - tw / 2));
     ctx.fillText(txt, tx, H - 4);
@@ -3286,7 +3307,7 @@ function drawProChart() {
     const bar = document.getElementById("ohlcv-bar");
     const ma20Txt = ma20[idx] ? `MA20 ${fmt(ma20[idx])}` : "";
     const ma150Txt = ma150[idx] ? `MA150 ${fmt(ma150[idx])}` : "";
-    bar.innerHTML = `<span>${c.date}</span><span>시 ${fmt(c.open)}</span><span>고 ${fmt(c.high)}</span><span>저 ${fmt(c.low)}</span><span style="color:var(--text);font-weight:700;">종 ${fmt(c.close)}</span><span>${ma20Txt}</span><span style="color:#0284c7;font-weight:700;">${ma150Txt}</span>`;
+    bar.innerHTML = `<span>${barLabelOf(c)}</span><span>시 ${fmt(c.open)}</span><span>고 ${fmt(c.high)}</span><span>저 ${fmt(c.low)}</span><span style="color:var(--text);font-weight:700;">종 ${fmt(c.close)}</span><span>${ma20Txt}</span><span style="color:#0284c7;font-weight:700;">${ma150Txt}</span>`;
   }
 }
 
@@ -3471,7 +3492,7 @@ async function fetchStockDetail(includeFund = true) {
   const m = state.modal;
   if (!m.code) return;
   try {
-    const bars = m.tf === "week" ? 320 : (m.tf === "month" ? 200 : 600);
+    const bars = BARS_BY_TF[m.tf] || 600;
     const res = await apiFetch(`api/stock/${encodeURIComponent(m.code)}?tf=${m.tf}&count=${bars}&fund=${includeFund ? 1 : 0}`);
     const data = await res.json();
     if (data.quote) {
@@ -3843,6 +3864,7 @@ document.querySelectorAll("[data-tf]").forEach((b) => {
     state.modal.crossIdx = null;
     state.modal.offsetRight = 0;
     state.modal.trendStart = null;
+    saveChartPrefs();
     fetchStockDetail(false);
   });
 });
@@ -3889,7 +3911,8 @@ function saveChartPrefs() {
   try {
     localStorage.setItem(CHART_PREF_KEY, JSON.stringify({
       ov: state.modal.ov,
-      sub: state.modal.subinds
+      sub: state.modal.subinds,
+      tf: state.modal.tf
     }));
   } catch (e) {}
 }
@@ -3908,6 +3931,16 @@ function loadChartPrefs() {
       if (typeof saved.sub[k] === "boolean") state.modal.subinds[k] = saved.sub[k];
     });
   }
+  // 마지막에 보던 봉 단위(분봉·년봉 포함)도 함께 복원한다
+  if (typeof saved.tf === "string" && TF_LIST.indexOf(saved.tf) >= 0) {
+    state.modal.tf = saved.tf;
+  }
+}
+
+function syncTfButtons() {
+  document.querySelectorAll("[data-tf]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tf === state.modal.tf);
+  });
 }
 
 function syncChartToggles() {
@@ -3947,6 +3980,7 @@ document.querySelectorAll("[data-subind]").forEach((b) => {
 
 // 저장된 토글 상태 복원 (일목균형·이격도·거래량 등)
 loadChartPrefs();
+syncTfButtons();
 syncChartToggles();
 
 // Drawing mode toggles (SR vs Trendline)
