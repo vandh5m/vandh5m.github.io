@@ -578,6 +578,20 @@
     align-items: center;
   }
 
+  /* 하단지표 버튼 묶음: 좁은 화면에서는 한 줄 가로 스크롤로 정리 */
+  .tool-group.subind-group {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .tool-group.subind-group::-webkit-scrollbar { display: none; }
+  .tool-group.subind-group .mini-pill { flex: 0 0 auto; }
+
   .mini-pill {
     border: 1px solid var(--border);
     background: var(--card-2);
@@ -1240,11 +1254,15 @@
           <button class="mini-pill" data-zoom="240" type="button">240봉</button>
           <button class="mini-pill" id="zoom-reset" type="button" title="최신 봉으로">⟲ 최신</button>
         </div>
-        <div class="tool-group">
+        <div class="tool-group subind-group">
           <button class="mini-pill active" data-subind="vol" type="button">거래량</button>
           <button class="mini-pill active" data-subind="disp" type="button">이격도</button>
           <button class="mini-pill" data-subind="macd" type="button">MACD</button>
           <button class="mini-pill" data-subind="rsi" type="button">RSI</button>
+          <button class="mini-pill" data-subind="obv" type="button">OBV</button>
+          <button class="mini-pill" data-subind="stoch" type="button">스토캐스틱</button>
+          <button class="mini-pill" data-subind="adx" type="button">ADX</button>
+          <button class="mini-pill" data-subind="atr" type="button">ATR</button>
         </div>
       </div>
 
@@ -1721,7 +1739,7 @@ const state = {
     tf: "day",
     visibleCount: loadViewCount(),
     offsetRight: 0,
-    subinds: { vol: true, disp: true, macd: false, rsi: false },
+    subinds: { vol: true, disp: true, macd: false, rsi: false, obv: false, stoch: false, adx: false, atr: false },
     ov: { ma: true, bb: false, ichi: true, fib: false },
     drawMode: "none", // "none" | "sr" | "trend"
     trendStart: null, // { idx, price, date }
@@ -2258,6 +2276,34 @@ function calcRSI(closes, period = 14) {
   return out;
 }
 
+// 배열 안의 null 구간을 건너뛰며 단순이동평균을 계산 (스토캐스틱 %K·%D용)
+function calcSMAof(arr, period) {
+  const out = new Array(arr.length).fill(null);
+  for (let i = period - 1; i < arr.length; i++) {
+    let s = 0, ok = true;
+    for (let j = i - period + 1; j <= i; j++) {
+      const v = arr[j];
+      if (v === null || v === undefined || !Number.isFinite(v)) { ok = false; break; }
+      s += v;
+    }
+    if (ok) out[i] = s / period;
+  }
+  return out;
+}
+
+// Wilder 평활 (ATR·DMI·ADX): 첫 값은 단순평균, 이후 (이전값*(n-1) + 현재값)/n
+function calcWilder(arr, period) {
+  const out = new Array(arr.length).fill(null);
+  if (arr.length < period) return out;
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += arr[i];
+  out[period - 1] = sum / period;
+  for (let i = period; i < arr.length; i++) {
+    out[i] = (out[i - 1] * (period - 1) + arr[i]) / period;
+  }
+  return out;
+}
+
 function drawProChart() {
   const canvasBox = document.getElementById("canvas-box");
   const canvas = document.getElementById("pro-chart");
@@ -2265,8 +2311,12 @@ function drawProChart() {
   const full = state.modal.chart || [];
   if (full.length < 2) return;
 
-  const activeSubs = ["vol", "disp", "macd", "rsi"].filter((k) => state.modal.subinds[k]);
-  const targetH = 240 + activeSubs.length * 64;
+  const SUB_ORDER = ["vol", "disp", "macd", "rsi", "obv", "stoch", "adx", "atr"];
+  const activeSubs = SUB_ORDER.filter((k) => state.modal.subinds[k]);
+  const SUB_STEP = 60; // 패널 간격(높이 + 여백)
+  const SUB_H = 52; // 패널 실제 높이
+  // 켜진 하단지표가 많아도 캔들 영역이 찌그러지지 않게 캔버스 전체 높이를 늘린다
+  const targetH = Math.max(300, 250 + activeSubs.length * (SUB_STEP + 4));
   canvasBox.style.height = `${targetH}px`;
 
   const dpr = window.devicePixelRatio || 1;
@@ -2356,6 +2406,77 @@ function drawProChart() {
   // 이격도(20) = 종가 / 20일 이동평균 × 100
   const disp20 = closesFull.map((c, i) => (ma20[i] && ma20[i] > 0 ? (c / ma20[i]) * 100 : null));
 
+  // ── 하단지표 4종: OBV·스토캐스틱·ADX/DMI·ATR — 모두 전체 봉으로 먼저 계산 ──
+  const highsFull = full.map((c) => Number(c.high));
+  const lowsFull = full.map((c) => Number(c.low));
+  const volumesFull = full.map((c) => Number(c.volume) || 0);
+
+  // OBV: 종가 상승 +거래량, 하락 -거래량, 보합 0 (전체 기준 누적)
+  const obvFull = new Array(full.length).fill(null);
+  {
+    let acc = 0;
+    for (let i = 0; i < full.length; i++) {
+      if (i > 0) {
+        const d = closesFull[i] - closesFull[i - 1];
+        acc += d > 0 ? volumesFull[i] : (d < 0 ? -volumesFull[i] : 0);
+      }
+      obvFull[i] = acc;
+    }
+  }
+  const obvMa20 = calcSMA(obvFull, 20);
+
+  // 스토캐스틱 슬로우 (14, 3, 3): rawK(14) → %K = SMA3(rawK) → %D = SMA3(%K)
+  const stochRawK = new Array(full.length).fill(null);
+  for (let i = 13; i < full.length; i++) {
+    let hi = -Infinity, lo = Infinity;
+    for (let j = i - 13; j <= i; j++) {
+      if (highsFull[j] > hi) hi = highsFull[j];
+      if (lowsFull[j] < lo) lo = lowsFull[j];
+    }
+    stochRawK[i] = hi === lo ? 50 : ((closesFull[i] - lo) / (hi - lo)) * 100;
+  }
+  const stochK = calcSMAof(stochRawK, 3);
+  const stochD = calcSMAof(stochK, 3);
+
+  // ATR(14)·ADX/DMI(14): True Range와 ±DM을 Wilder 방식으로 평활
+  const trFull = new Array(full.length).fill(0);
+  const plusDMFull = new Array(full.length).fill(0);
+  const minusDMFull = new Array(full.length).fill(0);
+  for (let i = 0; i < full.length; i++) {
+    if (i === 0) { trFull[0] = Math.max(0, highsFull[0] - lowsFull[0]); continue; }
+    const pc = closesFull[i - 1];
+    trFull[i] = Math.max(highsFull[i] - lowsFull[i], Math.abs(highsFull[i] - pc), Math.abs(lowsFull[i] - pc));
+    const up = highsFull[i] - highsFull[i - 1];
+    const down = lowsFull[i - 1] - lowsFull[i];
+    plusDMFull[i] = up > down && up > 0 ? up : 0;
+    minusDMFull[i] = down > up && down > 0 ? down : 0;
+  }
+  const atrFull = calcWilder(trFull, 14);
+  const smTR = atrFull;
+  const smPDM = calcWilder(plusDMFull, 14);
+  const smMDM = calcWilder(minusDMFull, 14);
+  const plusDI = new Array(full.length).fill(null);
+  const minusDI = new Array(full.length).fill(null);
+  const dxRaw = new Array(full.length).fill(null);
+  for (let i = 0; i < full.length; i++) {
+    if (smTR[i] === null || !(smTR[i] > 0)) continue;
+    plusDI[i] = (smPDM[i] / smTR[i]) * 100;
+    minusDI[i] = (smMDM[i] / smTR[i]) * 100;
+    const sum = plusDI[i] + minusDI[i];
+    dxRaw[i] = sum > 0 ? (Math.abs(plusDI[i] - minusDI[i]) / sum) * 100 : 0;
+  }
+  const adxFull = new Array(full.length).fill(null);
+  {
+    const vals = [], idxs = [];
+    for (let i = 0; i < full.length; i++) {
+      if (dxRaw[i] !== null) { vals.push(dxRaw[i]); idxs.push(i); }
+    }
+    const sm = calcWilder(vals, 14);
+    for (let k = 0; k < sm.length; k++) {
+      if (sm[k] !== null) adxFull[idxs[k]] = sm[k];
+    }
+  }
+
   const wanted = clampCandle(Number(state.modal.visibleCount));
   if (wanted !== state.modal.visibleCount) {
     state.modal.visibleCount = wanted;
@@ -2370,7 +2491,7 @@ function drawProChart() {
 
   const padL = 10, padR = 68, padT = 12, padB = 22;
   const plotW = W - padL - padR;
-  const subTotalH = activeSubs.length * 60;
+  const subTotalH = activeSubs.length * SUB_STEP;
   const mainH = Math.max(120, (H - padT - padB) - subTotalH - (activeSubs.length ? 8 : 0));
 
   let minP = Infinity, maxP = -Infinity;
@@ -2656,14 +2777,16 @@ function drawProChart() {
     drawLine(chikou, "#64748b", 1.35, n, [4, 3]);
   }
 
-  // 보조지표 오른쪽 현재값 배지
-  const drawSubBadge = (txt, y, color) => {
+  // 보조지표 오른쪽 현재값 배지 (minY/maxY로 패널 안에 가둔다)
+  const drawSubBadge = (txt, y, color, minY, maxY) => {
     ctx.save();
     ctx.font = "700 10.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
     const w = Math.max(34, ctx.measureText(txt).width + 11);
     const h = 16;
     const bx = W - 3 - w;
-    const by = Math.max(padT, Math.min(H - padB - h, y - h / 2));
+    const loY = typeof minY === "number" ? minY : padT;
+    const hiY = typeof maxY === "number" ? maxY : H - padB;
+    const by = Math.max(loY, Math.min(hiY - h, y - h / 2));
     ctx.fillStyle = color;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 4);
@@ -2673,22 +2796,93 @@ function drawProChart() {
     ctx.fillText(txt, bx + 5.5, by + 11.6);
     ctx.restore();
   };
+  // 여러 배지가 겹치지 않도록 세로로 밀어 배치
+  const stackBadges = (items, topY, bottomY) => {
+    const list = items.filter((it) => it && it.txt);
+    if (!list.length) return;
+    list.sort((a, b) => a.y - b.y);
+    let prev = -Infinity;
+    list.forEach((it) => {
+      let y = Math.max(it.y, topY + 9);
+      if (y < prev + 17) y = prev + 17;
+      it._y = y;
+      prev = y;
+    });
+    const overflow = prev - (bottomY - 9);
+    if (overflow > 0) list.forEach((it) => { it._y -= overflow; });
+    list.forEach((it) => drawSubBadge(it.txt, it._y, it.color, topY, bottomY));
+  };
   const compactNum = (v) => {
     const a = Math.abs(v);
+    if (a >= 1e12) return `${(v / 1e12).toFixed(1)}조`;
     if (a >= 1e8) return `${(v / 1e8).toFixed(1)}억`;
     if (a >= 1e4) return `${(v / 1e4).toFixed(1)}만`;
+    if (a >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
     return fmt(v);
   };
 
   // Stacked sub-indicators
   activeSubs.forEach((subMode, sIdx) => {
-    const subTop = padT + mainH + 8 + sIdx * 60;
-    const subH = 52;
+    const subTop = padT + mainH + 8 + sIdx * SUB_STEP;
+    const subH = SUB_H;
     ctx.strokeStyle = "#e2e8f0";
     ctx.beginPath();
     ctx.moveTo(padL, subTop - 2);
     ctx.lineTo(W - padR, subTop - 2);
     ctx.stroke();
+
+    // 패널 안에서 선·제목·배지를 그리는 공통 도구
+    const subLine = (arr, color, width, yFn, dash) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, subTop - 1, plotW, subH + 2);
+      ctx.clip();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      if (dash) ctx.setLineDash(dash);
+      ctx.beginPath();
+      let st = false;
+      for (let i = 0; i < n; i++) {
+        const v = arr[start + i];
+        if (v === null || v === undefined || !Number.isFinite(v)) { st = false; continue; }
+        const y = yFn(v);
+        if (!st) { ctx.moveTo(xOf(i), y); st = true; } else { ctx.lineTo(xOf(i), y); }
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+    const subTitle = (label, color, legend) => {
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.font = "800 11.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+      const labelW = ctx.measureText(label).width;
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 3.6;
+      ctx.strokeText(label, padL + 2, subTop + 12);
+      ctx.fillStyle = color;
+      ctx.fillText(label, padL + 2, subTop + 12);
+      if (legend && legend.length) {
+        ctx.font = "700 10.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+        let lx = padL + 2 + labelW + 9;
+        legend.forEach(([txt, c]) => {
+          ctx.strokeStyle = "rgba(255,255,255,0.95)";
+          ctx.lineWidth = 3.2;
+          ctx.strokeText(txt, lx, subTop + 12);
+          ctx.fillStyle = c;
+          ctx.fillText(txt, lx, subTop + 12);
+          lx += ctx.measureText(txt).width + 7;
+        });
+      }
+      ctx.restore();
+    };
+    const subAxisLabel = (txt, y, color) => {
+      ctx.save();
+      ctx.font = "600 10px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+      ctx.fillStyle = color || "#94a3b8";
+      ctx.fillText(txt, W - padR + 4, y + 3.5);
+      ctx.restore();
+    };
+    const panelBadges = (items) => stackBadges(items, subTop, subTop + subH);
 
     if (subMode === "vol") {
       let maxV = 1;
@@ -2733,12 +2927,12 @@ function drawProChart() {
       // 배지: 현재 거래량(초록) · 20일 평균 거래량(파랑)
       const lastVol = view[n - 1].volume || 0;
       const yVol = subTop + subH - (Math.min(lastVol, maxV) / maxV) * subH;
-      drawSubBadge(compactNum(lastVol), yVol, "#16a34a");
+      drawSubBadge(compactNum(lastVol), yVol, "#16a34a", subTop, subTop + subH);
       const avgVol = volMa20[start + n - 1];
       if (avgVol !== null && avgVol !== undefined && Number.isFinite(avgVol)) {
         let yAvg = subTop + subH - (Math.min(avgVol, maxV) / maxV) * subH;
         if (Math.abs(yAvg - yVol) < 17) yAvg = yVol + (avgVol >= lastVol ? 17 : -17);
-        drawSubBadge(compactNum(avgVol), yAvg, "#2563eb");
+        drawSubBadge(compactNum(avgVol), yAvg, "#2563eb", subTop, subTop + subH);
       }
     } else if (subMode === "disp") {
       // 이격도(20) = 종가 / 20일선 × 100 · 100.00 기준선과 함께 표시
@@ -2802,7 +2996,7 @@ function drawProChart() {
       if (dv !== null && dv !== undefined && Number.isFinite(dv)) {
         let yDv = yD(dv);
         if (Math.abs(yDv - y100) < 17) yDv = y100 + (dv < 100 ? 17 : -17);
-        drawSubBadge(dv.toFixed(2), yDv, "#9333ea");
+        drawSubBadge(dv.toFixed(2), yDv, "#9333ea", subTop, subTop + subH);
       }
     } else if (subMode === "macd") {
       const vals = [];
@@ -2838,11 +3032,11 @@ function drawProChart() {
       ctx.fillText("MACD", W - padR + 4, subTop + 12);
       const mv = macdLine[start + n - 1];
       const sv = macdSig[start + n - 1];
-      if (mv !== null && mv !== undefined) drawSubBadge(fmt(mv), yM(mv), "#d97706");
+      if (mv !== null && mv !== undefined) drawSubBadge(fmt(mv), yM(mv), "#d97706", subTop, subTop + subH);
       if (sv !== null && sv !== undefined) {
         let sy = yM(sv);
         if (mv !== null && mv !== undefined && Math.abs(sy - yM(mv)) < 17) sy = yM(mv) + (sv >= mv ? 17 : -17);
-        drawSubBadge(fmt(sv), sy, "#7c3aed");
+        drawSubBadge(fmt(sv), sy, "#7c3aed", subTop, subTop + subH);
       }
     } else if (subMode === "rsi") {
       const yR = (v) => subTop + ((100 - v) / 100) * subH;
@@ -2864,7 +3058,133 @@ function drawProChart() {
       ctx.fillStyle = "#475569";
       ctx.fillText("RSI14", W - padR + 4, subTop + 12);
       const rv = rsiArr[start + n - 1];
-      if (rv !== null && rv !== undefined) drawSubBadge(rv.toFixed(2), yR(rv), "#7c3aed");
+      if (rv !== null && rv !== undefined) drawSubBadge(rv.toFixed(2), yR(rv), "#7c3aed", subTop, subTop + subH);
+    } else if (subMode === "obv") {
+      // OBV(20): 누적 거래량 + 20일 신호선
+      let oMin = Infinity, oMax = -Infinity;
+      for (let i = 0; i < n; i++) {
+        const idx = start + i;
+        [obvFull[idx], obvMa20[idx]].forEach((v) => {
+          if (v === null || v === undefined || !Number.isFinite(v)) return;
+          if (v < oMin) oMin = v;
+          if (v > oMax) oMax = v;
+        });
+      }
+      if (!Number.isFinite(oMin) || !Number.isFinite(oMax)) { oMin = 0; oMax = 1; }
+      if (oMax - oMin < 1) { oMax += 1; oMin -= 1; }
+      const oPad = (oMax - oMin) * 0.12;
+      oMin -= oPad;
+      oMax += oPad;
+      const yO = (v) => subTop + ((oMax - v) / (oMax - oMin)) * subH;
+      const zeroY = yO(0);
+      if (zeroY > subTop && zeroY < subTop + subH) {
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padL, zeroY);
+        ctx.lineTo(W - padR, zeroY);
+        ctx.stroke();
+        ctx.restore();
+      }
+      subLine(obvMa20, "#f59e0b", 1.1, yO, [4, 3]);
+      subLine(obvFull, "#0f766e", 1.7, yO);
+      subTitle("OBV(20)", "#0f766e", [["OBV", "#0f766e"], ["신호", "#f59e0b"]]);
+      const obvItems = [];
+      const ov = obvFull[start + n - 1];
+      if (Number.isFinite(ov)) obvItems.push({ txt: compactNum(ov), y: yO(ov), color: "#0f766e" });
+      const om = obvMa20[start + n - 1];
+      if (om !== null && Number.isFinite(om)) obvItems.push({ txt: compactNum(om), y: yO(om), color: "#f59e0b" });
+      panelBadges(obvItems);
+    } else if (subMode === "stoch") {
+      // 스토캐스틱 슬로우 (14, 3, 3): 0~100 고정 스케일, 80/20 기준선
+      const yS = (v) => subTop + ((100 - v) / 100) * subH;
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#fca5a5";
+      ctx.beginPath(); ctx.moveTo(padL, yS(80)); ctx.lineTo(W - padR, yS(80)); ctx.stroke();
+      ctx.strokeStyle = "#93c5fd";
+      ctx.beginPath(); ctx.moveTo(padL, yS(20)); ctx.lineTo(W - padR, yS(20)); ctx.stroke();
+      ctx.restore();
+      subAxisLabel("80", yS(80), "#f87171");
+      subAxisLabel("20", yS(20), "#60a5fa");
+      subLine(stochD, "#ea580c", 1.4, yS);
+      subLine(stochK, "#2563eb", 1.5, yS);
+      subTitle("스토캐스틱(14,3,3)", "#2563eb", [["%K", "#2563eb"], ["%D", "#ea580c"]]);
+      const stItems = [];
+      const kv = stochK[start + n - 1], dvv = stochD[start + n - 1];
+      if (kv !== null && Number.isFinite(kv)) stItems.push({ txt: `%K ${kv.toFixed(1)}`, y: yS(kv), color: "#2563eb" });
+      if (dvv !== null && Number.isFinite(dvv)) stItems.push({ txt: `%D ${dvv.toFixed(1)}`, y: yS(dvv), color: "#ea580c" });
+      panelBadges(stItems);
+    } else if (subMode === "adx") {
+      // ADX / DMI(14): +DI·-DI·ADX · 25 추세강도 기준선
+      let aPeak = 30;
+      for (let i = 0; i < n; i++) {
+        const idx = start + i;
+        [plusDI[idx], minusDI[idx], adxFull[idx]].forEach((v) => {
+          if (v !== null && v !== undefined && Number.isFinite(v) && v > aPeak) aPeak = v;
+        });
+      }
+      const aMax = Math.min(100, Math.max(30, Math.ceil((aPeak + 4) / 10) * 10));
+      const yA = (v) => subTop + ((aMax - v) / aMax) * subH;
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.beginPath(); ctx.moveTo(padL, yA(25)); ctx.lineTo(W - padR, yA(25)); ctx.stroke();
+      ctx.restore();
+      subAxisLabel("25", yA(25));
+      subLine(minusDI, "#3b82f6", 1.4, yA);
+      subLine(plusDI, "#f43f5e", 1.4, yA);
+      subLine(adxFull, "#6d28d9", 2, yA);
+      subTitle("ADX/DMI(14)", "#6d28d9", [["+DI", "#f43f5e"], ["-DI", "#3b82f6"], ["ADX", "#6d28d9"]]);
+      const adxItems = [];
+      const pv = plusDI[start + n - 1], mv = minusDI[start + n - 1], av = adxFull[start + n - 1];
+      if (pv !== null && Number.isFinite(pv)) adxItems.push({ txt: `+DI ${pv.toFixed(1)}`, y: yA(pv), color: "#f43f5e" });
+      if (mv !== null && Number.isFinite(mv)) adxItems.push({ txt: `-DI ${mv.toFixed(1)}`, y: yA(mv), color: "#3b82f6" });
+      if (av !== null && Number.isFinite(av)) adxItems.push({ txt: `ADX ${av.toFixed(1)}`, y: yA(av), color: "#6d28d9" });
+      panelBadges(adxItems);
+    } else if (subMode === "atr") {
+      // ATR(14): Wilder 평활 변동폭(원)
+      let tPeak = 0;
+      for (let i = 0; i < n; i++) {
+        const v = atrFull[start + i];
+        if (v !== null && v !== undefined && Number.isFinite(v) && v > tPeak) tPeak = v;
+      }
+      if (tPeak <= 0) tPeak = 1;
+      const tMax = tPeak * 1.18;
+      const yT = (v) => subTop + ((tMax - v) / tMax) * subH;
+      // 선 아래 옅게 채우기
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, subTop - 1, plotW, subH + 2);
+      ctx.clip();
+      ctx.beginPath();
+      let aStarted = false, aFirstX = 0, aLastX = 0;
+      for (let i = 0; i < n; i++) {
+        const v = atrFull[start + i];
+        if (v === null || v === undefined || !Number.isFinite(v)) { aStarted = false; continue; }
+        const px = xOf(i), py = yT(v);
+        if (!aStarted) { ctx.moveTo(px, py); aFirstX = px; aStarted = true; } else { ctx.lineTo(px, py); }
+        aLastX = px;
+      }
+      if (aStarted && aLastX > aFirstX) {
+        ctx.lineTo(aLastX, subTop + subH);
+        ctx.lineTo(aFirstX, subTop + subH);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(8,145,178,0.13)";
+        ctx.fill();
+      }
+      ctx.restore();
+      subLine(atrFull, "#0891b2", 1.7, yT);
+      subTitle("ATR(14)", "#0891b2", [["변동폭(원)", "#0e7490"]]);
+      subAxisLabel(`${fmt(tPeak)}`, yT(tPeak), "#94a3b8");
+      const tv = atrFull[start + n - 1];
+      if (tv !== null && Number.isFinite(tv)) {
+        panelBadges([{ txt: fmt(Math.round(tv)), y: yT(tv), color: "#0891b2" }]);
+      }
     }
   });
 
