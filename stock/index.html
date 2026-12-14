@@ -3858,6 +3858,8 @@ document.querySelectorAll("[data-tf]").forEach((b) => {
     state.modal.crossIdx = null;
     state.modal.offsetRight = 0;
     state.modal.trendStart = null;
+    const ohlcv = document.getElementById("ohlcv-bar");
+    if (ohlcv) ohlcv.textContent = "두 손가락 확대·축소, 한 손가락 드래그로 이동 · 위쪽에서 화면 봉 수 조절";
     saveChartPrefs();
     fetchStockDetail(false);
   });
