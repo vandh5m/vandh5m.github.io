@@ -2391,7 +2391,8 @@ function drawProChart() {
     ctx.moveTo(padL, y);
     ctx.lineTo(W - padR, y);
     ctx.stroke();
-    ctx.fillText(fmt(p), W - padR + 4, y + 3);
+    const nearBadge = currInRange && Math.abs(y - currY) < 12;
+    if (!nearBadge) ctx.fillText(fmt(p), W - padR + 4, y + 3);
   }
 
   // 현재가 수평 점선
