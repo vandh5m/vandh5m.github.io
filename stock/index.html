@@ -3137,11 +3137,10 @@ function drawProChart() {
       ctx.strokeStyle = "#cbd5e1";
       ctx.beginPath(); ctx.moveTo(padL, yA(25)); ctx.lineTo(W - padR, yA(25)); ctx.stroke();
       ctx.restore();
-      subAxisLabel("25", yA(25));
       subLine(minusDI, "#3b82f6", 1.4, yA);
       subLine(plusDI, "#f43f5e", 1.4, yA);
       subLine(adxFull, "#6d28d9", 2, yA);
-      subTitle("ADX/DMI(14)", "#6d28d9", [["+DI", "#f43f5e"], ["-DI", "#3b82f6"], ["ADX", "#6d28d9"]]);
+      subTitle("ADX/DMI(14)", "#6d28d9", [["+DI", "#f43f5e"], ["-DI", "#3b82f6"], ["ADX", "#6d28d9"], ["기준 25", "#94a3b8"]]);
       const adxItems = [];
       const pv = plusDI[start + n - 1], mv = minusDI[start + n - 1], av = adxFull[start + n - 1];
       if (pv !== null && Number.isFinite(pv)) adxItems.push({ txt: `+DI ${pv.toFixed(1)}`, y: yA(pv), color: "#f43f5e" });
