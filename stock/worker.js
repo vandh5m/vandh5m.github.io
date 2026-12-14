@@ -179,7 +179,7 @@ async function fetchChart(code, timeframe, count) {
   let tf = timeframe;
   if (tf !== "day" && tf !== "week" && tf !== "month") tf = "day";
   let n = parseInt(count, 10) || 180;
-  n = Math.max(30, Math.min(n, 250));
+  n = Math.max(30, Math.min(n, 700));
   const url =
     "https://fchart.stock.naver.com/sise.nhn?symbol=" +
     encodeURIComponent(code) +

@@ -609,6 +609,66 @@
     color: #0369a1;
   }
 
+  /* 화면 봉 수 직접 조절 */
+  .zoom-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin-bottom: 8px;
+    padding: 7px 9px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .zoom-bar .zoom-label {
+    font-size: 13px;
+    font-weight: 800;
+    color: #334155;
+    white-space: nowrap;
+  }
+
+  .mini-pill.zoom-step {
+    min-width: 36px;
+    padding: 5px 9px;
+    font-size: 16px;
+    line-height: 1.05;
+    text-align: center;
+  }
+
+  .zoom-input {
+    width: 62px;
+    padding: 6px 4px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text);
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    font-family: inherit;
+    -moz-appearance: textfield;
+  }
+
+  .zoom-input::-webkit-outer-spin-button,
+  .zoom-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+  input.zoom-range {
+    flex: 1 1 140px;
+    min-width: 110px;
+    height: 26px;
+    accent-color: var(--accent);
+    background: transparent;
+  }
+
+  .zoom-hint {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
   .ohlcv-bar {
     font-size: 12.5px;
     font-weight: 600;
@@ -1198,7 +1258,16 @@
         </div>
       </div>
 
-      <div class="ohlcv-bar mono" id="ohlcv-bar">손가락 두 개로 확대·축소, 드래그로 과거 이동!</div>
+      <div class="zoom-bar">
+        <span class="zoom-label">화면 봉 수</span>
+        <button class="mini-pill zoom-step" id="zoom-minus" type="button" aria-label="봉 수 줄이기">−</button>
+        <input class="zoom-input mono" id="zoom-input" type="number" inputmode="numeric" min="20" max="300" step="10" value="120" aria-label="화면에 표시할 캔들 수">
+        <button class="mini-pill zoom-step" id="zoom-plus" type="button" aria-label="봉 수 늘리기">＋</button>
+        <input class="zoom-range" id="zoom-range" type="range" min="20" max="300" step="1" value="120" aria-label="화면에 표시할 캔들 수 슬라이더">
+        <span class="zoom-hint mono" id="zoom-hint">화면 120봉</span>
+      </div>
+
+      <div class="ohlcv-bar mono" id="ohlcv-bar">두 손가락 확대·축소, 한 손가락 드래그로 이동 · 위쪽에서 화면 봉 수 조절</div>
 
       <div class="canvas-box" id="canvas-box">
         <canvas id="pro-chart"></canvas>
@@ -1567,6 +1636,59 @@ function resetAccount(seed) {
   return { ok: true };
 }
 
+/* ── 화면 캔들 수(봉 수) 설정 ───────────────────────────── */
+const CANDLE_MIN = 20;
+const CANDLE_MAX = 300;
+const DEFAULT_VIEW_COUNT = 120;
+const VIEW_COUNT_KEY = "chart_view_count";
+let viewCountSaveTimer = null;
+
+function clampCandle(v) {
+  const num = Math.round(Number(v));
+  if (!Number.isFinite(num)) return DEFAULT_VIEW_COUNT;
+  return Math.max(CANDLE_MIN, Math.min(CANDLE_MAX, num));
+}
+
+function loadViewCount() {
+  try {
+    const raw = localStorage.getItem(VIEW_COUNT_KEY);
+    if (raw === null) return DEFAULT_VIEW_COUNT;
+    return clampCandle(raw);
+  } catch (e) {
+    return DEFAULT_VIEW_COUNT;
+  }
+}
+
+function saveViewCount(n) {
+  clearTimeout(viewCountSaveTimer);
+  viewCountSaveTimer = setTimeout(() => {
+    try { localStorage.setItem(VIEW_COUNT_KEY, String(n)); } catch (e) {}
+  }, 250);
+}
+
+function syncViewCountUI() {
+  const v = state.modal.visibleCount;
+  const input = document.getElementById("zoom-input");
+  const range = document.getElementById("zoom-range");
+  const hint = document.getElementById("zoom-hint");
+  if (input && document.activeElement !== input) input.value = String(v);
+  if (range && range.value !== String(v)) range.value = String(v);
+  if (hint) hint.textContent = `화면 ${v}봉`;
+  document.querySelectorAll("[data-zoom]").forEach((b) => {
+    b.classList.toggle("active", parseInt(b.dataset.zoom, 10) === v);
+  });
+}
+
+function setViewCount(next, opts) {
+  const o = opts || {};
+  const v = clampCandle(next);
+  state.modal.visibleCount = v;
+  state.modal.crossIdx = null;
+  saveViewCount(v);
+  syncViewCountUI();
+  if (o.draw !== false) drawProChart();
+}
+
 const state = {
   portfolio: loadPortfolio(),
   account: "me", // "me" | "ai" — 내 계좌 / 쌀쌀이 1개월 계좌
@@ -1585,7 +1707,7 @@ const state = {
     chart: [],
     fund: null,
     tf: "day",
-    visibleCount: 120,
+    visibleCount: loadViewCount(),
     offsetRight: 0,
     subinds: { vol: true, macd: false, rsi: false },
     ov: { ma: true, bb: false, ichi: false, fib: false },
@@ -2196,7 +2318,12 @@ function drawProChart() {
   }
   const rsiArr = calcRSI(closesFull, 14);
 
-  const n = Math.max(15, Math.min(state.modal.visibleCount, full.length));
+  const wanted = clampCandle(Number(state.modal.visibleCount));
+  if (wanted !== state.modal.visibleCount) {
+    state.modal.visibleCount = wanted;
+    syncViewCountUI();
+  }
+  const n = Math.max(2, Math.min(wanted, full.length));
   const maxOff = Math.max(0, full.length - n);
   state.modal.offsetRight = Math.max(0, Math.min(state.modal.offsetRight, maxOff));
   const start = full.length - n - state.modal.offsetRight;
@@ -2221,6 +2348,17 @@ function drawProChart() {
       minP = Math.min(minP, spanA[idx], spanB[idx]);
     }
   }
+  // 이평선도 세로 범위에 포함해서 선이 화면 밖으로 빠지지 않게 함
+  if (state.modal.ov.ma) {
+    [ma5, ma20, ma60, ma120, ma150].forEach((arr) => {
+      for (let i = 0; i < n; i++) {
+        const v = arr[start + i];
+        if (v === null || !Number.isFinite(v)) continue;
+        if (v < minP) minP = v;
+        if (v > maxP) maxP = v;
+      }
+    });
+  }
   const padP = (maxP - minP) * 0.06 || 1;
   minP -= padP;
   maxP += padP;
@@ -2230,6 +2368,16 @@ function drawProChart() {
   const xOf = (i) => padL + (i + 0.5) * stepX;
 
   state.modal.geom = { minP, maxP, padL, padR, padT, mainH, plotW, n, start, stepX };
+
+  // 기준 현재가 (없으면 마지막 봉 종가)
+  const lastViewCandle = view[n - 1];
+  const quotePrice = state.modal.quote && Number(state.modal.quote.price) > 0 ? Number(state.modal.quote.price) : 0;
+  const currPrice = quotePrice || lastViewCandle.close;
+  const currY = yOf(currPrice);
+  const currInRange = currPrice >= minP && currPrice <= maxP;
+  const currUp = state.modal.quote && typeof state.modal.quote.change === "number"
+    ? state.modal.quote.change > 0
+    : lastViewCandle.close >= lastViewCandle.open;
 
   // Grid & price labels
   ctx.strokeStyle = "#e2e8f0";
@@ -2244,6 +2392,19 @@ function drawProChart() {
     ctx.lineTo(W - padR, y);
     ctx.stroke();
     ctx.fillText(fmt(p), W - padR + 4, y + 3);
+  }
+
+  // 현재가 수평 점선
+  if (currInRange) {
+    ctx.save();
+    ctx.setLineDash([2, 4]);
+    ctx.strokeStyle = "rgba(100,116,139,0.7)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, currY);
+    ctx.lineTo(W - padR, currY);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Ichimoku Cloud
@@ -2401,6 +2562,30 @@ function drawProChart() {
     drawLine(kijun, "#2563eb", 1.3);
   }
 
+  // 보조지표 오른쪽 현재값 배지
+  const drawSubBadge = (txt, y, color) => {
+    ctx.save();
+    ctx.font = "700 10.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+    const w = Math.max(34, ctx.measureText(txt).width + 11);
+    const h = 16;
+    const bx = W - 3 - w;
+    const by = Math.max(padT, Math.min(H - padB - h, y - h / 2));
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, w, h, 4);
+    else ctx.rect(bx, by, w, h);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(txt, bx + 5.5, by + 11.6);
+    ctx.restore();
+  };
+  const compactNum = (v) => {
+    const a = Math.abs(v);
+    if (a >= 1e8) return `${(v / 1e8).toFixed(1)}억`;
+    if (a >= 1e4) return `${(v / 1e4).toFixed(1)}만`;
+    return fmt(v);
+  };
+
   // Stacked sub-indicators
   activeSubs.forEach((subMode, sIdx) => {
     const subTop = padT + mainH + 8 + sIdx * 60;
@@ -2421,6 +2606,8 @@ function drawProChart() {
       }
       ctx.fillStyle = "#475569";
       ctx.fillText("VOL", W - padR + 4, subTop + 12);
+      const lastVol = view[n - 1].volume || 0;
+      drawSubBadge(compactNum(lastVol), subTop + subH - (Math.min(lastVol, maxV) / maxV) * subH, "#0284c7");
     } else if (subMode === "macd") {
       const vals = [];
       for (let i = 0; i < n; i++) {
@@ -2453,12 +2640,23 @@ function drawProChart() {
       drawSub(macdSig, "#7c3aed");
       ctx.fillStyle = "#475569";
       ctx.fillText("MACD", W - padR + 4, subTop + 12);
+      const mv = macdLine[start + n - 1];
+      const sv = macdSig[start + n - 1];
+      if (mv !== null && mv !== undefined) drawSubBadge(fmt(mv), yM(mv), "#d97706");
+      if (sv !== null && sv !== undefined) {
+        let sy = yM(sv);
+        if (mv !== null && mv !== undefined && Math.abs(sy - yM(mv)) < 17) sy = yM(mv) + (sv >= mv ? 17 : -17);
+        drawSubBadge(fmt(sv), sy, "#7c3aed");
+      }
     } else if (subMode === "rsi") {
       const yR = (v) => subTop + ((100 - v) / 100) * subH;
+      ctx.save();
+      ctx.setLineDash([4, 3]);
       [30, 70].forEach((lv) => {
         ctx.strokeStyle = "#cbd5e1";
         ctx.beginPath(); ctx.moveTo(padL, yR(lv)); ctx.lineTo(W - padR, yR(lv)); ctx.stroke();
       });
+      ctx.restore();
       ctx.strokeStyle = "#059669"; ctx.lineWidth = 1.5; ctx.beginPath();
       let st = false;
       for (let i = 0; i < n; i++) {
@@ -2469,8 +2667,80 @@ function drawProChart() {
       ctx.stroke();
       ctx.fillStyle = "#475569";
       ctx.fillText("RSI14", W - padR + 4, subTop + 12);
+      const rv = rsiArr[start + n - 1];
+      if (rv !== null && rv !== undefined) drawSubBadge(rv.toFixed(2), yR(rv), "#7c3aed");
     }
   });
+
+  // ── 화면 내 최고가·최저가 캔들 표시 (가격·현재가 대비 등락률·날짜) ──
+  const pctTxt = (p) => {
+    if (!(currPrice > 0)) return "0.0%";
+    const v = ((p - currPrice) / currPrice) * 100;
+    return `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+  };
+  const dateTxt = (d) => {
+    const s = String(d || "");
+    const parts = s.split("/");
+    const mmdd = parts.length >= 3 ? `${parts[1]}.${parts[2]}` : s;
+    return mmdd;
+  };
+  const tagTxt = (p, d) => `${fmt(p)}원 (${pctTxt(p)}, ${dateTxt(d)})`;
+  if (n > 3) {
+    let hiIdx = 0, loIdx = 0;
+    for (let i = 1; i < n; i++) {
+      if (view[i].high > view[hiIdx].high) hiIdx = i;
+      if (view[i].low < view[loIdx].low) loIdx = i;
+    }
+    if (hiIdx !== loIdx) {
+      ctx.save();
+      ctx.font = "700 11.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+      ctx.lineJoin = "round";
+      const drawTag = (txt, cx, cy, color) => {
+        const w = ctx.measureText(txt).width;
+        const x = Math.max(padL + 2, Math.min(W - padR - w - 2, cx - w / 2));
+        const y = Math.max(padT + 11, Math.min(padT + mainH - 2, cy));
+        ctx.strokeStyle = "rgba(255,255,255,0.96)";
+        ctx.lineWidth = 3.6;
+        ctx.strokeText(txt, x, y);
+        ctx.fillStyle = color;
+        ctx.fillText(txt, x, y);
+      };
+      drawTag(`${tagTxt(view[hiIdx].high, view[hiIdx].date)} ↓`, xOf(hiIdx), yOf(view[hiIdx].high) - 9, "#c81e1e");
+      drawTag(`${tagTxt(view[loIdx].low, view[loIdx].date)} ↑`, xOf(loIdx), yOf(view[loIdx].low) + 16, "#1d4ed8");
+      ctx.restore();
+    }
+  }
+
+  // ── 오른쪽 Y축 현재가 배지 ──
+  if (currInRange) {
+    const badgeTxt = fmt(currPrice);
+    ctx.save();
+    ctx.font = "700 11px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+    const bw = Math.max(44, ctx.measureText(badgeTxt).width + 13);
+    const bh = 18;
+    const bx = W - padR + 3;
+    const by = Math.max(padT, Math.min(padT + mainH - bh, currY - bh / 2));
+    ctx.fillStyle = currUp ? "#dc2626" : "#2563eb";
+    ctx.beginPath();
+    if (ctx.roundRect) {
+      ctx.roundRect(bx, by, bw, bh, 5);
+    } else {
+      const r = 5;
+      ctx.moveTo(bx + r, by);
+      ctx.lineTo(bx + bw - r, by);
+      ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + r);
+      ctx.lineTo(bx + bw, by + bh - r);
+      ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - r, by + bh);
+      ctx.lineTo(bx + r, by + bh);
+      ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - r);
+      ctx.lineTo(bx, by + r);
+      ctx.quadraticCurveTo(bx, by, bx + r, by);
+    }
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(badgeTxt, bx + 6.5, by + 13);
+    ctx.restore();
+  }
 
   // Date axis
   ctx.fillStyle = "#475569";
@@ -2681,7 +2951,8 @@ async function fetchStockDetail(includeFund = true) {
   const m = state.modal;
   if (!m.code) return;
   try {
-    const res = await apiFetch(`api/stock/${encodeURIComponent(m.code)}?tf=${m.tf}&count=240&fund=${includeFund ? 1 : 0}`);
+    const bars = m.tf === "week" ? 320 : (m.tf === "month" ? 200 : 600);
+    const res = await apiFetch(`api/stock/${encodeURIComponent(m.code)}?tf=${m.tf}&count=${bars}&fund=${includeFund ? 1 : 0}`);
     const data = await res.json();
     if (data.quote) {
       m.quote = data.quote;
@@ -2957,8 +3228,7 @@ proCanvas.addEventListener("touchmove", (e) => {
     );
     if (dist > 0 && gesture.startDist > 0) {
       const nextVis = Math.round(gesture.startVis * (gesture.startDist / dist));
-      state.modal.visibleCount = Math.max(20, Math.min(240, nextVis));
-      drawProChart();
+      setViewCount(nextVis);
     }
   } else if (e.touches.length === 1 && gesture.mode === "pan") {
     const dx = e.touches[0].clientX - gesture.startX;
@@ -3026,8 +3296,7 @@ proCanvas.addEventListener("click", (e) => {
 proCanvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   const delta = e.deltaY > 0 ? 10 : -10;
-  state.modal.visibleCount = Math.max(20, Math.min(240, state.modal.visibleCount + delta));
-  drawProChart();
+  setViewCount(state.modal.visibleCount + delta);
 }, { passive: false });
 
 // Subtabs inside Stock Modal
@@ -3059,13 +3328,32 @@ document.querySelectorAll("[data-tf]").forEach((b) => {
 
 document.querySelectorAll("[data-zoom]").forEach((b) => {
   b.addEventListener("click", () => {
-    document.querySelectorAll("[data-zoom]").forEach((x) => x.classList.remove("active"));
-    b.classList.add("active");
-    state.modal.visibleCount = parseInt(b.dataset.zoom, 10);
-    state.modal.crossIdx = null;
-    drawProChart();
+    setViewCount(parseInt(b.dataset.zoom, 10));
   });
 });
+
+// 화면 봉 수 직접 조절 (−/＋ · 숫자 입력 · 슬라이더)
+const ZOOM_STEP = 10;
+const zoomMinusEl = document.getElementById("zoom-minus");
+const zoomPlusEl = document.getElementById("zoom-plus");
+const zoomInputEl = document.getElementById("zoom-input");
+const zoomRangeEl = document.getElementById("zoom-range");
+if (zoomMinusEl) zoomMinusEl.addEventListener("click", () => setViewCount(state.modal.visibleCount - ZOOM_STEP));
+if (zoomPlusEl) zoomPlusEl.addEventListener("click", () => setViewCount(state.modal.visibleCount + ZOOM_STEP));
+if (zoomInputEl) {
+  zoomInputEl.addEventListener("change", () => setViewCount(zoomInputEl.value));
+  zoomInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      setViewCount(zoomInputEl.value);
+      zoomInputEl.blur();
+    }
+  });
+}
+if (zoomRangeEl) {
+  zoomRangeEl.addEventListener("input", () => setViewCount(zoomRangeEl.value));
+}
+syncViewCountUI();
 
 document.getElementById("zoom-reset").addEventListener("click", () => {
   state.modal.offsetRight = 0;
