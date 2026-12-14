@@ -2796,10 +2796,10 @@ function drawProChart() {
     ctx.fillText(txt, bx + 5.5, by + 11.6);
     ctx.restore();
   };
-  // 여러 배지가 겹치지 않도록 세로로 밀어 배치
+  // 여러 배지가 겹치지 않도록 세로로 밀어 배치 (배치된 y를 _y로 달아 돌려준다)
   const stackBadges = (items, topY, bottomY) => {
     const list = items.filter((it) => it && it.txt);
-    if (!list.length) return;
+    if (!list.length) return [];
     list.sort((a, b) => a.y - b.y);
     let prev = -Infinity;
     list.forEach((it) => {
@@ -2811,6 +2811,7 @@ function drawProChart() {
     const overflow = prev - (bottomY - 9);
     if (overflow > 0) list.forEach((it) => { it._y -= overflow; });
     list.forEach((it) => drawSubBadge(it.txt, it._y, it.color, topY, bottomY));
+    return list;
   };
   const compactNum = (v) => {
     const a = Math.abs(v);
@@ -2883,6 +2884,13 @@ function drawProChart() {
       ctx.restore();
     };
     const panelBadges = (items) => stackBadges(items, subTop, subTop + subH);
+    // 오른쪽 축 라벨은 배지와 겹치면 건네뛴다
+    const axisLabelsIfFree = (list, placed) => {
+      list.forEach(([txt, y, color]) => {
+        if (placed.some((it) => Math.abs(it._y - y) < 11)) return;
+        subAxisLabel(txt, y, color);
+      });
+    };
 
     if (subMode === "vol") {
       let maxV = 1;
@@ -2927,13 +2935,13 @@ function drawProChart() {
       // 배지: 현재 거래량(초록) · 20일 평균 거래량(파랑)
       const lastVol = view[n - 1].volume || 0;
       const yVol = subTop + subH - (Math.min(lastVol, maxV) / maxV) * subH;
-      drawSubBadge(compactNum(lastVol), yVol, "#16a34a", subTop, subTop + subH);
+      const volItems = [{ txt: compactNum(lastVol), y: yVol, color: "#16a34a" }];
       const avgVol = volMa20[start + n - 1];
       if (avgVol !== null && avgVol !== undefined && Number.isFinite(avgVol)) {
-        let yAvg = subTop + subH - (Math.min(avgVol, maxV) / maxV) * subH;
-        if (Math.abs(yAvg - yVol) < 17) yAvg = yVol + (avgVol >= lastVol ? 17 : -17);
-        drawSubBadge(compactNum(avgVol), yAvg, "#2563eb", subTop, subTop + subH);
+        const yAvg = subTop + subH - (Math.min(avgVol, maxV) / maxV) * subH;
+        volItems.push({ txt: compactNum(avgVol), y: yAvg, color: "#2563eb" });
       }
+      panelBadges(volItems);
     } else if (subMode === "disp") {
       // 이격도(20) = 종가 / 20일선 × 100 · 100.00 기준선과 함께 표시
       let dMin = 100, dMax = 100;
@@ -3028,16 +3036,13 @@ function drawProChart() {
       };
       drawSub(macdLine, "#d97706");
       drawSub(macdSig, "#7c3aed");
-      ctx.fillStyle = "#475569";
-      ctx.fillText("MACD", W - padR + 4, subTop + 12);
+      subTitle("MACD(12,26,9)", "#475569", [["MACD", "#d97706"], ["시그널", "#7c3aed"]]);
       const mv = macdLine[start + n - 1];
       const sv = macdSig[start + n - 1];
-      if (mv !== null && mv !== undefined) drawSubBadge(fmt(mv), yM(mv), "#d97706", subTop, subTop + subH);
-      if (sv !== null && sv !== undefined) {
-        let sy = yM(sv);
-        if (mv !== null && mv !== undefined && Math.abs(sy - yM(mv)) < 17) sy = yM(mv) + (sv >= mv ? 17 : -17);
-        drawSubBadge(fmt(sv), sy, "#7c3aed", subTop, subTop + subH);
-      }
+      const mItems = [];
+      if (mv !== null && mv !== undefined) mItems.push({ txt: fmt(mv), y: yM(mv), color: "#d97706" });
+      if (sv !== null && sv !== undefined) mItems.push({ txt: fmt(sv), y: yM(sv), color: "#7c3aed" });
+      panelBadges(mItems);
     } else if (subMode === "rsi") {
       const yR = (v) => subTop + ((100 - v) / 100) * subH;
       ctx.save();
@@ -3055,10 +3060,9 @@ function drawProChart() {
         if (!st) { ctx.moveTo(xOf(i), yR(v)); st = true; } else { ctx.lineTo(xOf(i), yR(v)); }
       }
       ctx.stroke();
-      ctx.fillStyle = "#475569";
-      ctx.fillText("RSI14", W - padR + 4, subTop + 12);
+      subTitle("RSI14", "#059669", [["과매수 70", "#94a3b8"], ["과매도 30", "#94a3b8"]]);
       const rv = rsiArr[start + n - 1];
-      if (rv !== null && rv !== undefined) drawSubBadge(rv.toFixed(2), yR(rv), "#7c3aed", subTop, subTop + subH);
+      if (rv !== null && rv !== undefined) panelBadges([{ txt: rv.toFixed(2), y: yR(rv), color: "#7c3aed" }]);
     } else if (subMode === "obv") {
       // OBV(20): 누적 거래량 + 20일 신호선
       let oMin = Infinity, oMax = -Infinity;
@@ -3108,8 +3112,6 @@ function drawProChart() {
       ctx.strokeStyle = "#93c5fd";
       ctx.beginPath(); ctx.moveTo(padL, yS(20)); ctx.lineTo(W - padR, yS(20)); ctx.stroke();
       ctx.restore();
-      subAxisLabel("80", yS(80), "#f87171");
-      subAxisLabel("20", yS(20), "#60a5fa");
       subLine(stochD, "#ea580c", 1.4, yS);
       subLine(stochK, "#2563eb", 1.5, yS);
       subTitle("스토캐스틱(14,3,3)", "#2563eb", [["%K", "#2563eb"], ["%D", "#ea580c"]]);
@@ -3117,7 +3119,7 @@ function drawProChart() {
       const kv = stochK[start + n - 1], dvv = stochD[start + n - 1];
       if (kv !== null && Number.isFinite(kv)) stItems.push({ txt: `%K ${kv.toFixed(1)}`, y: yS(kv), color: "#2563eb" });
       if (dvv !== null && Number.isFinite(dvv)) stItems.push({ txt: `%D ${dvv.toFixed(1)}`, y: yS(dvv), color: "#ea580c" });
-      panelBadges(stItems);
+      axisLabelsIfFree([["80", yS(80), "#f87171"], ["20", yS(20), "#60a5fa"]], panelBadges(stItems));
     } else if (subMode === "adx") {
       // ADX / DMI(14): +DI·-DI·ADX · 25 추세강도 기준선
       let aPeak = 30;
@@ -3145,7 +3147,7 @@ function drawProChart() {
       if (pv !== null && Number.isFinite(pv)) adxItems.push({ txt: `+DI ${pv.toFixed(1)}`, y: yA(pv), color: "#f43f5e" });
       if (mv !== null && Number.isFinite(mv)) adxItems.push({ txt: `-DI ${mv.toFixed(1)}`, y: yA(mv), color: "#3b82f6" });
       if (av !== null && Number.isFinite(av)) adxItems.push({ txt: `ADX ${av.toFixed(1)}`, y: yA(av), color: "#6d28d9" });
-      panelBadges(adxItems);
+      axisLabelsIfFree([["25", yA(25), "#94a3b8"]], panelBadges(adxItems));
     } else if (subMode === "atr") {
       // ATR(14): Wilder 평활 변동폭(원)
       let tPeak = 0;
@@ -3180,11 +3182,10 @@ function drawProChart() {
       ctx.restore();
       subLine(atrFull, "#0891b2", 1.7, yT);
       subTitle("ATR(14)", "#0891b2", [["변동폭(원)", "#0e7490"]]);
-      subAxisLabel(`${fmt(tPeak)}`, yT(tPeak), "#94a3b8");
       const tv = atrFull[start + n - 1];
-      if (tv !== null && Number.isFinite(tv)) {
-        panelBadges([{ txt: fmt(Math.round(tv)), y: yT(tv), color: "#0891b2" }]);
-      }
+      const tItems = [];
+      if (tv !== null && Number.isFinite(tv)) tItems.push({ txt: fmt(Math.round(tv)), y: yT(tv), color: "#0891b2" });
+      axisLabelsIfFree([[fmt(tPeak), yT(tPeak), "#94a3b8"]], panelBadges(tItems));
     }
   });
 
