@@ -3180,7 +3180,7 @@ function drawProChart() {
       }
       ctx.restore();
       subLine(atrFull, "#0891b2", 1.7, yT);
-      subTitle("ATR(14)", "#0891b2", [["변동폭(원)", "#0e7490"]]);
+      subTitle("ATR(14)", "#0891b2");
       const tv = atrFull[start + n - 1];
       const tItems = [];
       if (tv !== null && Number.isFinite(tv)) tItems.push({ txt: fmt(Math.round(tv)), y: yT(tv), color: "#0891b2" });
