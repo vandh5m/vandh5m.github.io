@@ -2503,7 +2503,9 @@ function drawProChart() {
   state.modal.offsetRight = Math.max(0, Math.min(state.modal.offsetRight, maxOff));
   const start = full.length - n - state.modal.offsetRight;
   const view = full.slice(start, start + n);
-  const slots = n + (state.modal.ov.ichi ? ICHIMOKU_FUT : 0);
+  // 봉 수가 아주 적을 때(연봉 등)는 26봉 미래 자리가 화면을 다 차지하므로 자리 수를 졸인다
+  const futSlots = state.modal.ov.ichi ? Math.min(ICHIMOKU_FUT, Math.max(3, Math.round(full.length / 4))) : 0;
+  const slots = n + futSlots;
 
   const padL = 10, padR = 68, padT = 12, padB = 22;
   const plotW = W - padL - padR;
@@ -2616,7 +2618,7 @@ function drawProChart() {
       ctx.save();
       ctx.font = "700 10.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
       ctx.fillStyle = "rgba(100,116,139,0.75)";
-      ctx.fillText("미래 26봉", Math.min(futureX + 5, W - padR - 52), padT + 11);
+      ctx.fillText(`미래 ${futSlots}봉`, Math.min(futureX + 5, W - padR - 52), padT + 11);
       ctx.restore();
     }
 
