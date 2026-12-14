@@ -1242,6 +1242,7 @@
         </div>
         <div class="tool-group">
           <button class="mini-pill active" data-subind="vol" type="button">거래량</button>
+          <button class="mini-pill active" data-subind="disp" type="button">이격도</button>
           <button class="mini-pill" data-subind="macd" type="button">MACD</button>
           <button class="mini-pill" data-subind="rsi" type="button">RSI</button>
         </div>
@@ -1251,7 +1252,7 @@
         <div class="tool-group">
           <button class="mini-pill active" id="ov-ma" type="button">이평선</button>
           <button class="mini-pill" id="ov-bb" type="button">볼린저</button>
-          <button class="mini-pill" id="ov-ichi" type="button">일목균형</button>
+          <button class="mini-pill active" id="ov-ichi" type="button">일목균형</button>
           <button class="mini-pill" id="ov-fib" type="button">피보나치</button>
           <button class="mini-pill" id="mode-sr" type="button">━ 수평선</button>
           <button class="mini-pill" id="mode-trend" type="button">╱ 추세선</button>
@@ -1279,6 +1280,17 @@
         <span style="color:#ea580c;">● MA60</span>
         <span style="color:#7c3aed;">● MA120</span>
         <span style="color:#0284c7;">━ MA150(Stage)</span>
+      </div>
+
+      <div class="ma-legend mono" id="ichi-legend">
+        <span style="color:#e11d48;">● 전환선(9)</span>
+        <span style="color:#2563eb;">● 기준선(26)</span>
+        <span style="color:#7c3aed;">┄ 후행스팬(26)</span>
+        <span style="color:#ea580c;">● 선행스팬1</span>
+        <span style="color:#0891b2;">● 선행스팬2</span>
+        <span style="color:#ef4444;">▮ 양운</span>
+        <span style="color:#3b82f6;">▮ 음운</span>
+        <span style="color:#64748b;">┆ 앞으로 26봉</span>
       </div>
 
       <div class="drawings-bar" id="drawings-bar"></div>
@@ -1709,8 +1721,8 @@ const state = {
     tf: "day",
     visibleCount: loadViewCount(),
     offsetRight: 0,
-    subinds: { vol: true, macd: false, rsi: false },
-    ov: { ma: true, bb: false, ichi: false, fib: false },
+    subinds: { vol: true, disp: true, macd: false, rsi: false },
+    ov: { ma: true, bb: false, ichi: true, fib: false },
     drawMode: "none", // "none" | "sr" | "trend"
     trendStart: null, // { idx, price, date }
     crossIdx: null,
@@ -2196,6 +2208,8 @@ async function loadMarket() {
   }
 }
 
+const ICHIMOKU_FUT = 26; // 선행스팬·구름대를 현재 봉에서 앞으로 그리는 봉 수
+
 function calcSMA(arr, period) {
   const out = new Array(arr.length).fill(null);
   let sum = 0;
@@ -2251,7 +2265,7 @@ function drawProChart() {
   const full = state.modal.chart || [];
   if (full.length < 2) return;
 
-  const activeSubs = ["vol", "macd", "rsi"].filter((k) => state.modal.subinds[k]);
+  const activeSubs = ["vol", "disp", "macd", "rsi"].filter((k) => state.modal.subinds[k]);
   const targetH = 240 + activeSubs.length * 64;
   canvasBox.style.height = `${targetH}px`;
 
@@ -2284,27 +2298,48 @@ function drawProChart() {
     bbDn[i] = mean - 2 * sd;
   }
 
-  const tenkan = new Array(full.length).fill(null);
-  const kijun = new Array(full.length).fill(null);
-  const spanA = new Array(full.length).fill(null);
-  const spanB = new Array(full.length).fill(null);
-  for (let i = 0; i < full.length; i++) {
+  // ── 일목균형표: 전환선(9) · 기준선(26) · 후행스팬(26봉 후행) · 선행스팬1/2(26봉 선행) ──
+  // 선행스팬은 그리는 위치(index) 기준으로 26봉 앞에 값을 넣어, 마지막 봉 오른쪽 미래 구름대까지 계산한다.
+  const rawLen = full.length;
+  const extLen = rawLen + ICHIMOKU_FUT;
+  const tenkan = new Array(rawLen).fill(null);
+  const kijun = new Array(rawLen).fill(null);
+  const spanA = new Array(extLen).fill(null);
+  const spanB = new Array(extLen).fill(null);
+  const chikou = new Array(rawLen).fill(null);
+  for (let i = 0; i < rawLen; i++) {
     if (i >= 8) {
-      const sl = full.slice(i - 8, i + 1);
-      tenkan[i] = (Math.max(...sl.map((x) => x.high)) + Math.min(...sl.map((x) => x.low))) / 2;
+      let hi = -Infinity, lo = Infinity;
+      for (let j = i - 8; j <= i; j++) {
+        if (full[j].high > hi) hi = full[j].high;
+        if (full[j].low < lo) lo = full[j].low;
+      }
+      tenkan[i] = (hi + lo) / 2;
     }
     if (i >= 25) {
-      const sl = full.slice(i - 25, i + 1);
-      kijun[i] = (Math.max(...sl.map((x) => x.high)) + Math.min(...sl.map((x) => x.low))) / 2;
-    }
-    if (i >= 26 && tenkan[i - 26] !== null && kijun[i - 26] !== null) {
-      spanA[i] = (tenkan[i - 26] + kijun[i - 26]) / 2;
-    }
-    if (i >= 77) {
-      const sl = full.slice(i - 77, i + 1);
-      spanB[i] = (Math.max(...sl.map((x) => x.high)) + Math.min(...sl.map((x) => x.low))) / 2;
+      let hi = -Infinity, lo = Infinity;
+      for (let j = i - 25; j <= i; j++) {
+        if (full[j].high > hi) hi = full[j].high;
+        if (full[j].low < lo) lo = full[j].low;
+      }
+      kijun[i] = (hi + lo) / 2;
     }
   }
+  for (let i = 0; i < extLen; i++) {
+    const src = i - ICHIMOKU_FUT;
+    if (src < 0 || src >= rawLen) continue;
+    if (tenkan[src] !== null && kijun[src] !== null) spanA[i] = (tenkan[src] + kijun[src]) / 2;
+    if (src >= 51) {
+      let hi = -Infinity, lo = Infinity;
+      for (let j = src - 51; j <= src; j++) {
+        if (full[j].high > hi) hi = full[j].high;
+        if (full[j].low < lo) lo = full[j].low;
+      }
+      spanB[i] = (hi + lo) / 2;
+    }
+  }
+  // 후행스팬: 종가를 26봉 뒤 위치에 그린다
+  for (let i = ICHIMOKU_FUT; i < rawLen; i++) chikou[i - ICHIMOKU_FUT] = closesFull[i];
 
   const ema12 = calcEMA(closesFull, 12);
   const ema26 = calcEMA(closesFull, 26);
@@ -2317,6 +2352,9 @@ function drawProChart() {
     if (macdLine[i] !== null) macdSig[i] = sigRaw[mi++];
   }
   const rsiArr = calcRSI(closesFull, 14);
+  const volMa20 = calcSMA(full.map((c) => c.volume || 0), 20);
+  // 이격도(20) = 종가 / 20일 이동평균 × 100
+  const disp20 = closesFull.map((c, i) => (ma20[i] && ma20[i] > 0 ? (c / ma20[i]) * 100 : null));
 
   const wanted = clampCandle(Number(state.modal.visibleCount));
   if (wanted !== state.modal.visibleCount) {
@@ -2328,6 +2366,7 @@ function drawProChart() {
   state.modal.offsetRight = Math.max(0, Math.min(state.modal.offsetRight, maxOff));
   const start = full.length - n - state.modal.offsetRight;
   const view = full.slice(start, start + n);
+  const slots = n + (state.modal.ov.ichi ? ICHIMOKU_FUT : 0);
 
   const padL = 10, padR = 68, padT = 12, padB = 22;
   const plotW = W - padL - padR;
@@ -2343,9 +2382,17 @@ function drawProChart() {
       maxP = Math.max(maxP, bbUp[idx]);
       minP = Math.min(minP, bbDn[idx]);
     }
-    if (state.modal.ov.ichi && spanA[idx] !== null && spanB[idx] !== null) {
-      maxP = Math.max(maxP, spanA[idx], spanB[idx]);
-      minP = Math.min(minP, spanA[idx], spanB[idx]);
+  }
+  // 일목균형표 5개 선·미래 구름대도 세로 범위에 넣어 잘리지 않게 함
+  if (state.modal.ov.ichi) {
+    const lastSlot = Math.min(slots, extLen - start);
+    for (let i = 0; i < lastSlot; i++) {
+      const idx = start + i;
+      [spanA[idx], spanB[idx], tenkan[idx], kijun[idx], chikou[idx]].forEach((v) => {
+        if (v === null || v === undefined || !Number.isFinite(v)) return;
+        if (v < minP) minP = v;
+        if (v > maxP) maxP = v;
+      });
     }
   }
   // 이평선도 세로 범위에 포함해서 선이 화면 밖으로 빠지지 않게 함
@@ -2364,10 +2411,11 @@ function drawProChart() {
   maxP += padP;
 
   const yOf = (p) => padT + ((maxP - p) / (maxP - minP)) * mainH;
-  const stepX = plotW / n;
+  // 일목균형표가 켜지면 오른쪽에 미래 26봉 자리를 미리 확보해 구름대가 캔들 오른쪽으로 이어진다
+  const stepX = plotW / slots;
   const xOf = (i) => padL + (i + 0.5) * stepX;
 
-  state.modal.geom = { minP, maxP, padL, padR, padT, mainH, plotW, n, start, stepX };
+  state.modal.geom = { minP, maxP, padL, padR, padT, mainH, plotW, n, start, stepX, slots };
 
   // 기준 현재가 (없으면 마지막 봉 종가)
   const lastViewCandle = view[n - 1];
@@ -2408,20 +2456,51 @@ function drawProChart() {
     ctx.restore();
   }
 
-  // Ichimoku Cloud
+  // 일목균형표 구름대: 양운(빨강 계열)·음운(파랑 계열) + 현재 봉 이후 미래 구간 표시
   if (state.modal.ov.ichi) {
-    for (let i = 1; i < n; i++) {
-      const idx0 = start + i - 1, idx1 = start + i;
-      if (spanA[idx0] === null || spanB[idx0] === null || spanA[idx1] === null || spanB[idx1] === null) continue;
-      ctx.fillStyle = spanA[idx1] >= spanB[idx1] ? "rgba(220,38,38,0.10)" : "rgba(37,99,235,0.10)";
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, padT - 2, plotW, mainH + 4);
+    ctx.clip();
+
+    // 미래 구름대 시작 지점(마지막 캔들 오른쪽) 표시
+    const futureX = padL + n * stepX;
+    if (futureX < W - padR - 1) {
+      ctx.save();
+      ctx.setLineDash([3, 4]);
+      ctx.strokeStyle = "rgba(148,163,184,0.55)";
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(xOf(i - 1), yOf(spanA[idx0]));
-      ctx.lineTo(xOf(i), yOf(spanA[idx1]));
-      ctx.lineTo(xOf(i), yOf(spanB[idx1]));
-      ctx.lineTo(xOf(i - 1), yOf(spanB[idx0]));
+      ctx.moveTo(futureX, padT);
+      ctx.lineTo(futureX, padT + mainH);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (let i = 1; i < slots; i++) {
+      const idx0 = start + i - 1, idx1 = start + i;
+      const a0 = spanA[idx0], b0 = spanB[idx0], a1 = spanA[idx1], b1 = spanB[idx1];
+      if (a0 === null || b0 === null || a1 === null || b1 === null) continue;
+      const up = a1 >= b1; // 양운: 선행스팬1이 선행스팬2보다 위
+      ctx.fillStyle = up ? "rgba(239,68,68,0.17)" : "rgba(59,130,246,0.16)";
+      ctx.beginPath();
+      ctx.moveTo(xOf(i - 1), yOf(a0));
+      ctx.lineTo(xOf(i), yOf(a1));
+      ctx.lineTo(xOf(i), yOf(b1));
+      ctx.lineTo(xOf(i - 1), yOf(b0));
       ctx.closePath();
       ctx.fill();
+      // 구름대 경계를 또렷하게
+      ctx.strokeStyle = up ? "rgba(220,38,38,0.28)" : "rgba(37,99,235,0.26)";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(xOf(i - 1), yOf(a0));
+      ctx.lineTo(xOf(i), yOf(a1));
+      ctx.moveTo(xOf(i - 1), yOf(b0));
+      ctx.lineTo(xOf(i), yOf(b1));
+      ctx.stroke();
     }
+    ctx.restore();
   }
 
   // Fibonacci
@@ -2531,15 +2610,19 @@ function drawProChart() {
     ctx.fillRect(x - bodyW / 2, Math.min(yOpen, yClose), bodyW, Math.max(1.5, Math.abs(yClose - yOpen)));
   }
 
-  const drawLine = (arr, color, width = 1.2) => {
+  const drawLine = (arr, color, width = 1.2, slotsN = n, dash = null) => {
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, padT - 2, plotW, mainH + 4);
+    ctx.clip();
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
+    if (dash) ctx.setLineDash(dash);
     ctx.beginPath();
     let started = false;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < slotsN; i++) {
       const val = arr[start + i];
-      if (val === null) { started = false; continue; }
+      if (val === null || val === undefined || !Number.isFinite(val)) { started = false; continue; }
       const x = xOf(i), y = yOf(val);
       if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
     }
@@ -2559,8 +2642,12 @@ function drawProChart() {
     drawLine(bbDn, "rgba(219,39,119,0.65)", 1.2);
   }
   if (state.modal.ov.ichi) {
-    drawLine(tenkan, "#db2777", 1.3);
-    drawLine(kijun, "#2563eb", 1.3);
+    // 선행스팬1·2(구름대 테두리), 전환선, 기준선, 후행스팬(점선)
+    drawLine(spanA, "#ea580c", 1.25, slots);
+    drawLine(spanB, "#0891b2", 1.25, slots);
+    drawLine(tenkan, "#e11d48", 1.5);
+    drawLine(kijun, "#2563eb", 1.5);
+    drawLine(chikou, "#7c3aed", 1.35, n, [4, 3]);
   }
 
   // 보조지표 오른쪽 현재값 배지
@@ -2598,17 +2685,115 @@ function drawProChart() {
     ctx.stroke();
 
     if (subMode === "vol") {
-      const maxV = Math.max(...view.map((v) => v.volume), 1);
+      let maxV = 1;
+      for (let i = 0; i < n; i++) {
+        if (view[i].volume > maxV) maxV = view[i].volume;
+        const a = volMa20[start + i];
+        if (a !== null && Number.isFinite(a) && a > maxV) maxV = a;
+      }
       for (let i = 0; i < n; i++) {
         const c = view[i];
         const vh = (c.volume / maxV) * subH;
-        ctx.fillStyle = c.close >= c.open ? "rgba(220,38,38,0.60)" : "rgba(37,99,235,0.60)";
+        ctx.fillStyle = c.close >= c.open ? "rgba(220,38,38,0.55)" : "rgba(37,99,235,0.55)";
         ctx.fillRect(xOf(i) - bodyW / 2, subTop + subH - vh, bodyW, vh);
       }
-      ctx.fillStyle = "#475569";
-      ctx.fillText("VOL", W - padR + 4, subTop + 12);
+      // 거래량 20일 이동평균선
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, subTop - 1, plotW, subH + 2);
+      ctx.clip();
+      ctx.strokeStyle = "#16a34a";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      let vst = false;
+      for (let i = 0; i < n; i++) {
+        const v = volMa20[start + i];
+        if (v === null || !Number.isFinite(v)) { vst = false; continue; }
+        const y = subTop + subH - (v / maxV) * subH;
+        if (!vst) { ctx.moveTo(xOf(i), y); vst = true; } else { ctx.lineTo(xOf(i), y); }
+      }
+      ctx.stroke();
+      ctx.restore();
+      // 제목
+      ctx.save();
+      ctx.font = "800 11.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 3.6;
+      ctx.strokeText("거래량(20)", padL + 2, subTop + 12);
+      ctx.fillStyle = "#334155";
+      ctx.fillText("거래량(20)", padL + 2, subTop + 12);
+      ctx.restore();
+      // 배지: 현재 거래량(초록) · 20일 평균 거래량(파랑)
       const lastVol = view[n - 1].volume || 0;
-      drawSubBadge(compactNum(lastVol), subTop + subH - (Math.min(lastVol, maxV) / maxV) * subH, "#0284c7");
+      const yVol = subTop + subH - (Math.min(lastVol, maxV) / maxV) * subH;
+      drawSubBadge(compactNum(lastVol), yVol, "#16a34a");
+      const avgVol = volMa20[start + n - 1];
+      if (avgVol !== null && avgVol !== undefined && Number.isFinite(avgVol)) {
+        let yAvg = subTop + subH - (Math.min(avgVol, maxV) / maxV) * subH;
+        if (Math.abs(yAvg - yVol) < 17) yAvg = yVol + (avgVol >= lastVol ? 17 : -17);
+        drawSubBadge(compactNum(avgVol), yAvg, "#2563eb");
+      }
+    } else if (subMode === "disp") {
+      // 이격도(20) = 종가 / 20일선 × 100 · 100.00 기준선과 함께 표시
+      let dMin = 100, dMax = 100;
+      for (let i = 0; i < n; i++) {
+        const v = disp20[start + i];
+        if (v === null || !Number.isFinite(v)) continue;
+        if (v < dMin) dMin = v;
+        if (v > dMax) dMax = v;
+      }
+      if (dMax - dMin < 3) {
+        const mid = (dMax + dMin) / 2;
+        dMin = mid - 1.5;
+        dMax = mid + 1.5;
+      }
+      const dPad = (dMax - dMin) * 0.14;
+      dMin -= dPad;
+      dMax += dPad;
+      const yD = (v) => subTop + ((dMax - v) / (dMax - dMin)) * subH;
+      const y100 = yD(100);
+      // 100.00 기준 수평 점선
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, y100);
+      ctx.lineTo(W - padR, y100);
+      ctx.stroke();
+      ctx.restore();
+      // 이격도 라인
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, subTop - 1, plotW, subH + 2);
+      ctx.clip();
+      ctx.strokeStyle = "#9333ea";
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      let dst = false;
+      for (let i = 0; i < n; i++) {
+        const v = disp20[start + i];
+        if (v === null || !Number.isFinite(v)) { dst = false; continue; }
+        if (!dst) { ctx.moveTo(xOf(i), yD(v)); dst = true; } else { ctx.lineTo(xOf(i), yD(v)); }
+      }
+      ctx.stroke();
+      ctx.restore();
+      // 오른쪽 축 100.00 · 패널 제목
+      ctx.save();
+      ctx.font = "600 10.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("100.00", W - padR + 4, y100 + 3.5);
+      ctx.font = "800 11.5px Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 3.6;
+      ctx.strokeText("이격도(20)", padL + 2, subTop + 12);
+      ctx.fillStyle = "#7e22ce";
+      ctx.fillText("이격도(20)", padL + 2, subTop + 12);
+      ctx.restore();
+      const dv = disp20[start + n - 1];
+      if (dv !== null && dv !== undefined && Number.isFinite(dv)) drawSubBadge(dv.toFixed(2), yD(dv), "#9333ea");
     } else if (subMode === "macd") {
       const vals = [];
       for (let i = 0; i < n; i++) {
@@ -3153,7 +3338,8 @@ function canvasPointToData(clientX, clientY) {
   const rect = proCanvas.getBoundingClientRect();
   const x = clientX - rect.left;
   const y = clientY - rect.top;
-  const viewIdx = Math.max(0, Math.min(g.n - 1, Math.floor(((x - g.padL) / g.plotW) * g.n)));
+  const step = g.stepX || g.plotW / g.n;
+  const viewIdx = Math.max(0, Math.min(g.n - 1, Math.floor((x - g.padL) / step)));
   const fullIdx = g.start + viewIdx;
   const clampedY = Math.max(g.padT, Math.min(g.padT + g.mainH, y));
   const price = Math.round(g.maxP - ((clampedY - g.padT) / g.mainH) * (g.maxP - g.minP));
@@ -3366,12 +3552,54 @@ document.getElementById("zoom-reset").addEventListener("click", () => {
   drawProChart();
 });
 
+// ── 차트 보조지표·오버레이 토글 상태 저장 (일목균형·이격도·거래량 등) ──
+const CHART_PREF_KEY = "chart_prefs_v2";
+
+function saveChartPrefs() {
+  try {
+    localStorage.setItem(CHART_PREF_KEY, JSON.stringify({
+      ov: state.modal.ov,
+      sub: state.modal.subinds
+    }));
+  } catch (e) {}
+}
+
+function loadChartPrefs() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(CHART_PREF_KEY) || "null"); } catch (e) { saved = null; }
+  if (!saved || typeof saved !== "object") return;
+  if (saved.ov && typeof saved.ov === "object") {
+    Object.keys(state.modal.ov).forEach((k) => {
+      if (typeof saved.ov[k] === "boolean") state.modal.ov[k] = saved.ov[k];
+    });
+  }
+  if (saved.sub && typeof saved.sub === "object") {
+    Object.keys(state.modal.subinds).forEach((k) => {
+      if (typeof saved.sub[k] === "boolean") state.modal.subinds[k] = saved.sub[k];
+    });
+  }
+}
+
+function syncChartToggles() {
+  [["ov-ma", "ma"], ["ov-bb", "bb"], ["ov-ichi", "ichi"], ["ov-fib", "fib"]].forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("active", !!state.modal.ov[key]);
+  });
+  document.querySelectorAll("[data-subind]").forEach((b) => {
+    const k = b.dataset.subind;
+    if (k in state.modal.subinds) b.classList.toggle("active", !!state.modal.subinds[k]);
+  });
+  const lg = document.getElementById("ichi-legend");
+  if (lg) lg.style.display = state.modal.ov.ichi ? "flex" : "none";
+}
+
 // Multi-select Sub-indicators!
 document.querySelectorAll("[data-subind]").forEach((b) => {
   b.addEventListener("click", () => {
     const k = b.dataset.subind;
     state.modal.subinds[k] = !state.modal.subinds[k];
     b.classList.toggle("active", state.modal.subinds[k]);
+    saveChartPrefs();
     drawProChart();
   });
 });
@@ -3381,9 +3609,15 @@ document.querySelectorAll("[data-subind]").forEach((b) => {
   document.getElementById(id).addEventListener("click", (e) => {
     state.modal.ov[key] = !state.modal.ov[key];
     e.currentTarget.classList.toggle("active", state.modal.ov[key]);
+    if (key === "ichi") syncChartToggles();
+    saveChartPrefs();
     drawProChart();
   });
 });
+
+// 저장된 토글 상태 복원 (일목균형·이격도·거래량 등)
+loadChartPrefs();
+syncChartToggles();
 
 // Drawing mode toggles (SR vs Trendline)
 function syncDrawButtons() {
