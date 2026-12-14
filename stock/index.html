@@ -3497,6 +3497,10 @@ async function fetchStockDetail(includeFund = true) {
     if (data.chart) {
       m.chart = data.chart;
       drawProChart();
+      if (m.crossIdx === null) {
+        const ob = document.getElementById("ohlcv-bar");
+        if (ob) ob.textContent = "두 손가락 확대·축소, 한 손가락 드래그로 이동 · 위쪽에서 화면 봉 수 조절";
+      }
     }
     if (includeFund && data.fund) {
       m.fund = data.fund;
@@ -3859,7 +3863,10 @@ document.querySelectorAll("[data-tf]").forEach((b) => {
     state.modal.offsetRight = 0;
     state.modal.trendStart = null;
     const ohlcv = document.getElementById("ohlcv-bar");
-    if (ohlcv) ohlcv.textContent = "두 손가락 확대·축소, 한 손가락 드래그로 이동 · 위쪽에서 화면 봉 수 조절";
+    if (ohlcv) {
+      const tfLabel = { min5: "5분봉", min15: "15분봉", min30: "30분봉", min60: "60분봉", day: "일봉", week: "주봉", month: "월봉", year: "년봉" };
+      ohlcv.textContent = `${tfLabel[b.dataset.tf] || ""} 데이터를 불러오는 중...`;
+    }
     saveChartPrefs();
     fetchStockDetail(false);
   });
