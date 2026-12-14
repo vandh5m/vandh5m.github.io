@@ -2746,7 +2746,11 @@ function drawProChart() {
   // Date axis
   ctx.fillStyle = "#475569";
   [0, Math.floor(n / 2), n - 1].forEach((i) => {
-    if (view[i]) ctx.fillText(view[i].date, Math.max(padL, xOf(i) - 18), H - 4);
+    if (!view[i]) return;
+    const txt = view[i].date;
+    const tw = ctx.measureText(txt).width;
+    const tx = Math.min(W - padR - tw, Math.max(padL, xOf(i) - tw / 2));
+    ctx.fillText(txt, tx, H - 4);
   });
 
   // Crosshair
