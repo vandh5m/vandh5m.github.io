@@ -1503,16 +1503,8 @@ const API_KEY = "mt_api_base_v1";
 const DEFAULT_API_BASE = "https://tiny-smoke-c388.tlsghdrl08.workers.dev";
 const PF_KEY = "mt_portfolio_v1";
 const PF_VERSION = 1;
-const DEFAULT_WATCHLIST = [
-  ["005930", "삼성전자"],
-  ["000660", "SK하이닉스"],
-  ["253590", "네오셈"],
-  ["024850", "HLB이노베이션"],
-  ["141000", "비아트론"],
-  ["252990", "샘씨엔에스"],
-  ["323280", "태성"],
-  ["144960", "뉴파워프라즈마"]
-];
+// 관심종목 기본값은 비워 둡니다 (새로 초기화될 때 자동으로 채우지 않음)
+const DEFAULT_WATCHLIST = [];
 
 function getApiBase() {
   // 저장된 주소가 없으면 기본 시세 서버를 바로 사용합니다.
