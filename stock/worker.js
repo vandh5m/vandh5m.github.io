@@ -199,9 +199,12 @@ function kstPartsFromMs(ms) {
   };
 }
 
-/** 정규장(09:00~15:30) 안에서만 봉을 만든다. 봉 마감 시각(endMin)이 라벨이 된다. */
+/** 정규장(09:00~15:30) 안에서만 봉을 만든다. 봉 마감 시각(endMin)이 라벨이 된다.
+ *  정확히 15:30에 찍히는 마감 동시호가 체결은 그날 마지막 봉에 포함한다. */
 function sessionBucket(minOfDay, minutes) {
-  if (minOfDay < SESSION_START || minOfDay >= SESSION_END) return null;
+  if (minOfDay < SESSION_START) return null;
+  if (minOfDay > SESSION_END) return null;
+  if (minOfDay === SESSION_END) minOfDay = SESSION_END - 1;
   const startMin = SESSION_START + Math.floor((minOfDay - SESSION_START) / minutes) * minutes;
   return { startMin: startMin, endMin: Math.min(startMin + minutes, SESSION_END) };
 }
