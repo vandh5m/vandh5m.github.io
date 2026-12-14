@@ -2799,7 +2799,11 @@ function drawProChart() {
       ctx.fillText("이격도(20)", padL + 2, subTop + 12);
       ctx.restore();
       const dv = disp20[start + n - 1];
-      if (dv !== null && dv !== undefined && Number.isFinite(dv)) drawSubBadge(dv.toFixed(2), yD(dv), "#9333ea");
+      if (dv !== null && dv !== undefined && Number.isFinite(dv)) {
+        let yDv = yD(dv);
+        if (Math.abs(yDv - y100) < 17) yDv = y100 + (dv < 100 ? 17 : -17);
+        drawSubBadge(dv.toFixed(2), yDv, "#9333ea");
+      }
     } else if (subMode === "macd") {
       const vals = [];
       for (let i = 0; i < n; i++) {
