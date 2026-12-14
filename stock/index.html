@@ -2488,7 +2488,7 @@ function drawProChart() {
       const a0 = spanA[idx0], b0 = spanB[idx0], a1 = spanA[idx1], b1 = spanB[idx1];
       if (a0 === null || b0 === null || a1 === null || b1 === null) continue;
       const up = a1 >= b1; // 양운: 선행스팬1이 선행스팬2보다 위
-      ctx.fillStyle = up ? "rgba(239,68,68,0.20)" : "rgba(59,130,246,0.18)";
+      ctx.fillStyle = up ? "rgba(239,68,68,0.22)" : "rgba(59,130,246,0.20)";
       ctx.beginPath();
       ctx.moveTo(xOf(i - 1), yOf(a0));
       ctx.lineTo(xOf(i), yOf(a1));
@@ -2497,7 +2497,7 @@ function drawProChart() {
       ctx.closePath();
       ctx.fill();
       // 구름대 경계를 또렷하게
-      ctx.strokeStyle = up ? "rgba(220,38,38,0.32)" : "rgba(37,99,235,0.30)";
+      ctx.strokeStyle = up ? "rgba(220,38,38,0.36)" : "rgba(37,99,235,0.34)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(xOf(i - 1), yOf(a0));
@@ -2649,8 +2649,8 @@ function drawProChart() {
   }
   if (state.modal.ov.ichi) {
     // 선행스팬1·2(구름대 테두리), 전환선, 기준선, 후행스팬(점선)
-    drawLine(spanA, "#ea580c", 1.25, slots);
-    drawLine(spanB, "#0891b2", 1.25, slots);
+    drawLine(spanA, "#ea580c", 1.1, slots);
+    drawLine(spanB, "#0891b2", 1.1, slots);
     drawLine(tenkan, "#e11d48", 1.5);
     drawLine(kijun, "#2563eb", 1.5);
     drawLine(chikou, "#64748b", 1.35, n, [4, 3]);
