@@ -836,6 +836,47 @@
     color: var(--muted);
   }
 
+  /* S-RIM */
+  .srim-card { padding: 15px 16px; }
+  .srim-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 7px; }
+  .srim-title { font-size: 15px; font-weight: 800; color: var(--text); }
+  .srim-tag { font-size: 11px; font-weight: 800; color: var(--accent); background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+  .srim-lead { font-size: 13px; color: var(--muted); line-height: 1.65; margin-bottom: 10px; }
+  .srim-steps { display: flex; flex-direction: column; gap: 8px; }
+  .srim-step { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; line-height: 1.6; color: var(--text); }
+  .srim-step b { font-weight: 800; }
+  .srim-n { flex: 0 0 auto; width: 19px; height: 19px; border-radius: 50%; background: var(--accent-bg); color: var(--accent); font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 3px; }
+  .srim-dim { display: block; font-size: 12px; color: var(--muted); }
+  .srim-omega { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .srim-omega > div { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; min-width: 0; }
+  .srim-omega b { display: block; font-size: 13px; color: var(--accent); }
+  .srim-omega span { display: block; font-size: 11.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+  .srim-rate { display: flex; gap: 5px; }
+  .srim-sub { font-size: 12.5px; color: var(--muted); margin: 2px 0 10px; }
+  .srim-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .srim-inputs > div { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+  .srim-inputs span { display: block; font-size: 11.5px; color: var(--muted); }
+  .srim-inputs b { display: block; font-size: 14px; color: var(--text); margin-top: 2px; overflow-wrap: anywhere; word-break: break-word; }
+  .srim-calc { display: flex; flex-direction: column; gap: 7px; margin-bottom: 13px; }
+  .srim-calc > div { display: flex; flex-direction: column; gap: 3px; }
+  .srim-calc span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .srim-calc code { font-family: "JetBrains Mono", "Pretendard", monospace; font-size: 12px; color: var(--text); background: var(--card-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; word-break: break-word; }
+  .srim-calc code em { font-style: normal; color: var(--muted); }
+  .srim-rows { display: flex; flex-direction: column; }
+  .srim-row { display: grid; grid-template-columns: minmax(0, 1fr) 92px 104px; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
+  .srim-row-head { border-top: none; padding: 0 0 5px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+  .srim-row > span:first-child { min-width: 0; }
+  .srim-row > span:first-child b { font-size: 13px; color: var(--text); }
+  .srim-row i { font-style: normal; font-size: 11.5px; color: var(--muted); margin-left: 5px; }
+  .srim-row .mono { text-align: right; font-weight: 700; color: var(--text); }
+  .srim-pill { font-size: 11.5px; font-weight: 800; border-radius: 999px; padding: 4px 7px; text-align: center; white-space: nowrap; }
+  .srim-pill.low { color: #047857; background: #ecfdf5; border: 1px solid #6ee7b7; }
+  .srim-pill.high { color: #b91c1c; background: #fef2f2; border: 1px solid #fca5a5; }
+  .srim-pill.none { color: var(--muted); background: var(--card-2); border: 1px solid var(--border); }
+  .srim-empty { font-size: 13px; color: var(--muted); line-height: 1.65; margin: 4px 0 12px; }
+  .srim-warn { font-size: 12px; color: #b45309; line-height: 1.6; margin-top: 9px; }
+  .srim-note { font-size: 12px; color: var(--muted); line-height: 1.65; margin-top: 9px; }
+
   .range-track {
     position: relative;
     height: 10px;
@@ -3505,6 +3546,230 @@ function buildIndustryHtml(ind, minePer, minePbr) {
     </div>`;
 }
 
+/* S-RIM: 계산법 + 이 종목 실제 수치 대입 */
+const SRIM_OMEGA = [
+  { w: 1.0, label: "영구 지속" },
+  { w: 0.9, label: "매년 10% 감소" },
+  { w: 0.8, label: "매년 20% 감소" }
+];
+
+function srimParseNum(v) {
+  const n = parseFloat(String(v == null ? "" : v).replace(/,/g, "").replace(/[^\d.\-]/g, ""));
+  return isNaN(n) ? null : n;
+}
+
+/* 재무제표 연도 목록에서 추정(E)이 아닌 마지막 결산 연도의 위치 */
+function srimLastActualIdx(periods) {
+  let idx = -1;
+  (periods || []).forEach((p, i) => { if (!/\(E\)/.test(String(p || ""))) idx = i; });
+  return idx;
+}
+
+function srimPick(row, idx) {
+  if (!row || !row.vals || !row.vals.length) return null;
+  if (idx >= 0) {
+    for (let i = Math.min(idx, row.vals.length - 1); i >= 0; i--) {
+      const n = srimParseNum(row.vals[i]);
+      if (n !== null) return { value: n, idx: i };
+    }
+  }
+  for (let i = row.vals.length - 1; i >= 0; i--) {
+    const n = srimParseNum(row.vals[i]);
+    if (n !== null) return { value: n, idx: i };
+  }
+  return null;
+}
+
+function srimRow(rows, prefixes) {
+  for (let p = 0; p < prefixes.length; p++) {
+    const pre = prefixes[p];
+    const hit = (rows || []).find((r) => String(r.title || "").replace(/\s+/g, "").startsWith(pre));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function srimPrice(n) {
+  return n == null || !isFinite(n) ? "-" : Math.round(n).toLocaleString("ko-KR") + "원";
+}
+function srimEok(n) {
+  return n == null || !isFinite(n) ? "-" : Math.round(n).toLocaleString("ko-KR") + "억";
+}
+function srimJo(eok) {
+  return eok == null || !isFinite(eok) ? "-" : (eok / 10000).toFixed(1) + "조";
+}
+function srimRateLabel(r) {
+  return `${Number(r).toFixed(1)}%`;
+}
+
+function buildSrimHtml(f, q) {
+  const annual = (f && f.annual) || {};
+  const periods = annual.periods || [];
+  const rows = annual.rows || [];
+  const idx = srimLastActualIdx(periods);
+  const periodLabel = idx >= 0 ? String(periods[idx] || "") : (periods.length ? String(periods[periods.length - 1]) : "");
+  const eqRowHit = srimRow(rows, ["자본총계(지배)", "자본총계", "자기자본총계", "자기자본"]);
+  const eq = srimPick(eqRowHit, idx);
+  const roeP = srimPick(srimRow(rows, ["ROE"]), idx);
+  const shP = srimPick(srimRow(rows, ["발행주식수"]), idx);
+  const bpsP = srimPick(srimRow(rows, ["BPS"]), idx);
+
+  const rate = state.modal.srimRate || 8;
+  const curPrice = q && q.price > 0 ? q.price : 0;
+  const roe = roeP ? roeP.value : null;
+  const equityEok = eq ? eq.value : null;
+  const shares = shP ? shP.value : null;
+  const bps = bpsP ? bpsP.value : null;
+  const eqLabel = eqRowHit && String(eqRowHit.title).indexOf("지배") >= 0 ? "자기자본(지배주주지분)" : "자기자본(자본총계)";
+  const code = String((q && q.code) || "").replace(/[^0-9A-Za-z]/g, "");
+  const isPref = code.length > 1 && code.slice(-1) !== "0";
+
+  const canEquity = equityEok != null && equityEok > 0;
+  const canShares = shares != null && shares > 0;
+  const canBps = bps != null && bps > 0;
+  const canRoe = roe != null;
+
+  const formulaCard = `
+    <div class="range-card srim-card">
+      <div class="srim-head">
+        <span class="srim-title">📐 S-RIM 계산법</span>
+        <span class="srim-tag">초과이익 모형</span>
+      </div>
+      <div class="srim-lead">자기자본이 요구수익률보다 높게 버는 힘(초과이익)을, 그 힘이 앞으로 얼마나 오래 갈지(지속계수 ω)와 함께 지금 가치로 바꾸는 계산법이에요.</div>
+      <div class="srim-steps">
+        <div class="srim-step"><span class="srim-n">1</span><div>적정 기업가치 = <b>자기자본 + (초과이익 ÷ 요구수익률)</b></div></div>
+        <div class="srim-step"><span class="srim-n">2</span><div>초과이익 = <b>자기자본 × (ROE − 요구수익률)</b></div></div>
+        <div class="srim-step"><span class="srim-n">3</span><div>적정주가 = <b>적정 기업가치 ÷ 발행주식수</b></div></div>
+        <div class="srim-step"><span class="srim-n">ω</span><div>지속계수를 넣으면 = 자기자본 + 초과이익 ÷ <b>(1 + 요구수익률 − ω)</b><span class="srim-dim">ω=1.0이면 1번 식과 똑같아요</span></div></div>
+      </div>
+      <div class="srim-omega">
+        <div><b>ω 1.0</b><span>초과이익 영구 지속</span></div>
+        <div><b>ω 0.9</b><span>매년 10%씩 감소</span></div>
+        <div><b>ω 0.8</b><span>매년 20%씩 감소</span></div>
+      </div>
+    </div>`;
+
+  const rateBtns = `
+    <div class="srim-rate">
+      <button class="mini-pill ${rate === 8 ? "active" : ""}" id="srim-rate-8" type="button">8%</button>
+      <button class="mini-pill ${rate === 10 ? "active" : ""}" id="srim-rate-10" type="button">10%</button>
+    </div>`;
+
+  const inputBox = (k, v) => `<div><span>${k}</span><b class="mono">${v}</b></div>`;
+
+  if (!canRoe || (!canEquity && !canBps)) {
+    const missing = [];
+    if (!canRoe) missing.push("ROE");
+    if (!canEquity && !canBps) missing.push("자기자본(자본총계)과 BPS");
+    return `${formulaCard}
+      <div class="range-card srim-card">
+        <div class="srim-head"><span class="srim-title">🔢 실제 수치 대입</span>${rateBtns}</div>
+        <div class="srim-sub">${q && q.name ? q.name : "이 종목"} · ${periodLabel || "재무제표 없음"}</div>
+        <div class="srim-empty">${missing.join(" · ")} 값을 받지 못해 이 종목은 S-RIM을 계산할 수 없어요. 없는 숫자를 지어내지 않고 있는 값만 보여 드립니다.</div>
+        <div class="srim-inputs">
+          ${inputBox("현재가", curPrice ? srimPrice(curPrice) : "-")}
+          ${inputBox("ROE", canRoe ? roe + "%" : "없음")}
+          ${inputBox(eqLabel, canEquity ? srimEok(equityEok) : "없음")}
+          ${inputBox("BPS", canBps ? srimPrice(bps) : "없음")}
+          ${inputBox("발행주식수", canShares ? Math.round(shares).toLocaleString("ko-KR") + "주" : "없음")}
+        </div>
+        <div class="srim-note">적자로 ROE가 없거나, 아직 공시 전이거나, 재무제표 응답이 비어 있으면 이렇게 표시돼요. 잠시 뒤 종목을 다시 열면 값이 채워질 수 있어요.</div>
+      </div>`;
+  }
+
+  const scen = SRIM_OMEGA.map((o) => {
+    const denom = 1 + rate / 100 - o.w;
+    let valueEok = null;
+    let price = null;
+    let basis = "";
+    if (canEquity) {
+      valueEok = equityEok + (equityEok * (roe / 100 - rate / 100)) / denom;
+      if (canShares) price = (valueEok * 1e8) / shares;
+      basis = "equity";
+    } else {
+      price = bps * (1 + (roe / 100 - rate / 100) / denom);
+      basis = "bps";
+    }
+    const diff = price != null && curPrice > 0 ? ((price - curPrice) / curPrice) * 100 : null;
+    return { w: o.w, label: o.label, denom: denom, valueEok: valueEok, price: price, diff: diff, basis: basis };
+  });
+
+  const first = scen[0];
+  const excessEok = canEquity ? equityEok * (roe / 100 - rate / 100) : null;
+  const impliedBps = canEquity && canShares ? (equityEok * 1e8) / shares : null;
+  const excessTerm = excessEok == null ? "-" : (excessEok < 0 ? `(${srimEok(excessEok)})` : srimEok(excessEok));
+
+  const inputsHtml = canEquity
+    ? [
+        inputBox(eqLabel, srimEok(equityEok)),
+        inputBox("ROE", roe + "%"),
+        inputBox("요구수익률", srimRateLabel(rate)),
+        inputBox("발행주식수", canShares ? Math.round(shares).toLocaleString("ko-KR") + "주" : "없음"),
+        inputBox("현재가", curPrice ? srimPrice(curPrice) : "-"),
+        inputBox("자기자본 ÷ 발행주식수", impliedBps != null ? srimPrice(impliedBps) : "-")
+      ].join("")
+    : [
+        inputBox("BPS(주당순자산)", srimPrice(bps)),
+        inputBox("ROE", roe + "%"),
+        inputBox("요구수익률", srimRateLabel(rate)),
+        inputBox("현재가", curPrice ? srimPrice(curPrice) : "-")
+      ].join("");
+
+  const calcLines = [];
+  if (canEquity) {
+    calcLines.push(`<div><span>초과이익</span><code class="mono">${srimEok(equityEok)} × (${roe}% − ${srimRateLabel(rate)}) = ${srimEok(excessEok)}</code></div>`);
+    calcLines.push(`<div><span>적정 기업가치 (ω 1.0)</span><code class="mono">${srimEok(equityEok)} + ${excessTerm} ÷ ${srimRateLabel(rate)} = ${srimEok(first.valueEok)} <em>(${srimJo(first.valueEok)})</em></code></div>`);
+    if (canShares) {
+      calcLines.push(`<div><span>적정주가 (ω 1.0)</span><code class="mono">${srimEok(first.valueEok)} ÷ ${Math.round(shares).toLocaleString("ko-KR")}주 = ${srimPrice(first.price)}</code></div>`);
+    }
+  } else {
+    calcLines.push(`<div><span>적정주가 (ω 1.0)</span><code class="mono">${srimPrice(bps)} × (1 + (${roe}% − ${srimRateLabel(rate)}) ÷ ${srimRateLabel(rate)}) = ${srimPrice(first.price)}</code></div>`);
+  }
+
+  const rowHtml = scen.map((s) => {
+    const ok = s.price != null && isFinite(s.price) && s.price > 0;
+    const pillCls = ok ? (s.diff >= 0 ? "low" : "high") : "none";
+    const pillTxt = ok ? `${s.diff >= 0 ? "+" : "−"}${Math.abs(s.diff).toFixed(1)}% ${s.diff >= 0 ? "상승여력" : "고평가"}` : "계산 불가";
+    return `
+      <div class="srim-row">
+        <span><b>ω ${s.w.toFixed(1)}</b><i>${s.label}</i></span>
+        <span class="mono">${ok ? srimPrice(s.price) : "산출 제한"}</span>
+        <span class="srim-pill ${pillCls}">${pillTxt}</span>
+      </div>`;
+  }).join("");
+
+  const roeNote = excessEok == null
+    ? ""
+    : (excessEok >= 0
+        ? `ROE ${roe}%가 요구수익률 ${srimRateLabel(rate)}보다 높아서 초과이익이 +${srimEok(excessEok)}원이에요.`
+        : `ROE ${roe}%가 요구수익률 ${srimRateLabel(rate)}보다 낮아서 초과이익이 ${srimEok(excessEok)}원(음수)이에요. 초과이익이 마이너스면 S-RIM은 기업가치를 자기자본보다 낮게 봅니다. ω를 낮추면(초과이익이 빨리 사라진다고 보면) 깎이는 폭이 줄어요.`);
+
+  const negativeNote = scen.some((s) => s.valueEok != null && s.valueEok <= 0)
+    ? `<div class="srim-warn">적정 기업가치가 0 이하로 나오는 칸은 '산출 제한'으로 표시했어요. 초과이익이 크게 마이너스라 이 계산으로는 값을 매길 수 없다는 뜻이지, 주가가 0원이라는 뜻은 아니에요.</div>`
+    : "";
+
+  const dataNote = canEquity
+    ? `자기자본·ROE·발행주식수는 위 재무제표의 마지막 결산 연도(${periodLabel}) 값을 그대로 썼고, 추정(E) 칸은 넣지 않았어요. 네이버가 보여 주는 BPS·PBR은 산출 기준이 달라 여기서 나온 '자기자본 ÷ 발행주식수'${impliedBps != null ? `(${srimPrice(impliedBps)})` : ""}와 조금 다를 수 있어요.`
+    : `재무제표 원문에서 자기자본·발행주식수를 받지 못해, 주당순자산(BPS)을 기준으로 같은 식을 주당 단위로 계산했어요.`;
+
+  return `${formulaCard}
+    <div class="range-card srim-card">
+      <div class="srim-head">
+        <span class="srim-title">🔢 이 종목 실제 수치 대입</span>
+        ${rateBtns}
+      </div>
+      <div class="srim-sub">${q && q.name ? q.name : ""} ${code ? `(${code})` : ""} · ${canEquity ? periodLabel + " 결산" : "BPS 기준"} · 요구수익률 ${srimRateLabel(rate)}</div>
+      <div class="srim-inputs">${inputsHtml}</div>
+      <div class="srim-calc">${calcLines.join("")}</div>
+      <div class="srim-rows">
+        <div class="srim-row srim-row-head"><span>지속계수 ω</span><span>적정주가</span><span>현재가 대비</span></div>
+        ${rowHtml}
+      </div>
+      ${negativeNote}
+      <div class="srim-note">${roeNote ? roeNote + " " : ""}${dataNote}${isPref ? " 우선주 종목이라 발행주식수는 보통주 기준이에요. 우선주 가격과 바로 비교하기엔 차이가 있어요." : ""}</div>
+    </div>`;
+}
+
 function renderFundamentals() {
   const box = document.getElementById("value-body");
   const f = state.modal.fund;
@@ -3529,35 +3794,11 @@ function renderFundamentals() {
   const curP = q ? q.price : 0;
   const pct52 = hi52 > lo52 && curP > 0 ? Math.max(0, Math.min(100, ((curP - lo52) / (hi52 - lo52)) * 100)) : 50;
 
-  let srimHtml = "";
-  const bpsNum = parseFloat(String(val("bps")).replace(/[^\d.]/g, "") || "0");
-  let roeLatest = 0;
+  const srimHtml = buildSrimHtml(f, q);
+  const roeLatestP = srimPick(srimRow((f.annual && f.annual.rows) || [], ["ROE"]), srimLastActualIdx((f.annual && f.annual.periods) || []));
+  const roeLatest = roeLatestP ? roeLatestP.value : null;
   const finTab = state.modal.finPeriod || "annual";
   const activeFin = (finTab === "quarter" && f.quarter && f.quarter.rows && f.quarter.rows.length) ? f.quarter : f.annual;
-  if (f.annual && f.annual.rows) {
-    const roeRow = f.annual.rows.find((r) => r.title && r.title.startsWith("ROE"));
-    if (roeRow && roeRow.vals) {
-      for (let i = roeRow.vals.length - 1; i >= 0; i--) {
-        const rv = parseFloat(String(roeRow.vals[i] || "").replace(/[^\d.\-]/g, ""));
-        if (!isNaN(rv) && rv !== 0) { roeLatest = rv; break; }
-      }
-    }
-  }
-  if (bpsNum > 0 && roeLatest > 0) {
-    const srim8 = Math.round(bpsNum * (1 + (roeLatest - 8) / 8));
-    const srim10 = Math.round(bpsNum * (1 + (roeLatest - 10) / 10));
-    srimHtml = `
-      <div class="range-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:13px;">📐 간이 S-RIM 참고치 (단순 참고)</strong>
-          <span class="stock-code mono">BPS ${fmt(bpsNum)} · ROE ${roeLatest}%</span>
-        </div>
-        <div class="stock-meta" style="margin-top:4px;">
-          할인율 8% <strong class="mono" style="color:var(--text);">${fmt(srim8)}원</strong> · 할인율 10% <strong class="mono" style="color:var(--text);">${fmt(srim10)}원</strong>
-        </div>
-        <div class="stock-code" style="margin-top:4px;">* 일회성 이익·지배주주 기준 여부에 따라 달라지므로 DART 사업보고서 주석 확인을 권장해요.</div>
-      </div>`;
-  }
 
   let tableHtml = "";
   if (activeFin && activeFin.periods && activeFin.rows && activeFin.rows.length) {
@@ -3591,7 +3832,7 @@ function renderFundamentals() {
       <div class="val-box"><div class="val-k">EPS / 추정</div><div class="val-v mono">${val("eps")} / ${val("cnsEps")}</div></div>
       <div class="val-box"><div class="val-k">배당수익률</div><div class="val-v mono">${val("dividendYieldRatio")}</div></div>
       <div class="val-box"><div class="val-k">외인소진율</div><div class="val-v mono">${val("foreignRate")}</div></div>
-      <div class="val-box"><div class="val-k">최근 ROE</div><div class="val-v mono">${roeLatest ? roeLatest + "%" : "-"}</div></div>
+      <div class="val-box"><div class="val-k">최근 ROE</div><div class="val-v mono">${roeLatest != null ? roeLatest + "%" : "-"}</div></div>
     </div>
     ${hi52 > 0 ? `
       <div class="range-card">
@@ -3610,6 +3851,10 @@ function renderFundamentals() {
   const qtBtn = document.getElementById("fin-qt-btn");
   if (yrBtn) yrBtn.addEventListener("click", () => { state.modal.finPeriod = "annual"; renderFundamentals(); });
   if (qtBtn) qtBtn.addEventListener("click", () => { state.modal.finPeriod = "quarter"; renderFundamentals(); });
+  const srim8Btn = document.getElementById("srim-rate-8");
+  const srim10Btn = document.getElementById("srim-rate-10");
+  if (srim8Btn) srim8Btn.addEventListener("click", () => { state.modal.srimRate = 8; renderFundamentals(); });
+  if (srim10Btn) srim10Btn.addEventListener("click", () => { state.modal.srimRate = 10; renderFundamentals(); });
 }
 
 function isWatched(code) { return state.portfolio.watchlist.some((w) => w.code === code); }
