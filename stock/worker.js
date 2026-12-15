@@ -634,13 +634,126 @@ async function fetchWisereport(code) {
   return outData;
 }
 
+function numOrNull(v) {
+  const s = String(v == null ? "" : v).replace(/[^0-9.\-]/g, "");
+  if (!s || s === "-" || s === ".") return null;
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+
+function avgBlock(values) {
+  const clean = values.filter((v) => v != null && v > 0).sort((a, b) => a - b);
+  const total = values.filter((v) => v != null).length;
+  if (!clean.length) return { avg: null, median: null, samples: 0, total: total };
+  const n = clean.length;
+  const avg = clean.reduce((a, b) => a + b, 0) / n;
+  const median = n % 2 ? clean[(n - 1) / 2] : (clean[n / 2 - 1] + clean[n / 2]) / 2;
+  return { avg: Math.round(avg * 100) / 100, median: Math.round(median * 100) / 100, samples: n, total: total };
+}
+
+/** 네이버 기업개요(corporationSummary) 요약문 */
+async function fetchCompanyOverview(code) {
+  const out = { comments: [], text: "", source: "네이버 증권 기업개요" };
+  try {
+    const d = await fetchJson(
+      "https://m.stock.naver.com/api/stock/" + encodeURIComponent(code) + "/finance/annual",
+      7000
+    );
+    const cs = d.corporationSummary || {};
+    const keys = ["comment1", "comment2", "comment3"];
+    for (let i = 0; i < keys.length; i++) {
+      const v = String(cs[keys[i]] || "").replace(/\s+/g, " ").trim();
+      if (v) out.comments.push(v);
+    }
+    out.text = out.comments.join(" ");
+  } catch (e) {
+    /* 무시 */
+  }
+  return out;
+}
+
+/** 동일업종 이름 + 시총 상위 비교 종목들의 PER·PBR 평균 */
+async function fetchIndustryCompare(code, integ) {
+  const src = integ || {};
+  const industryCode = String(src.industryCode || "").replace(/[^0-9A-Za-z]/g, "");
+  const peers = [];
+  const seen = {};
+  seen[code] = true;
+  const list = src.industryCompareInfo || [];
+  for (let i = 0; i < list.length && peers.length < 6; i++) {
+    const c = String(list[i].itemCode || "").replace(/[^0-9A-Za-z]/g, "");
+    if (!c || seen[c]) continue;
+    seen[c] = true;
+    peers.push({ code: c, name: String(list[i].stockName || c), market_value: numOrNull(list[i].marketValue) });
+  }
+
+  const out = {
+    code: industryCode,
+    name: "",
+    total_count: null,
+    change_rate: null,
+    peers: [],
+    peer_count: peers.length,
+    per: avgBlock([]),
+    pbr: avgBlock([]),
+    basis: "동일업종 시총 상위 종목 평균 (자사 제외, 적자·N/A 제외)",
+  };
+  if (!industryCode && !peers.length) return out;
+
+  if (industryCode) {
+    try {
+      const g = await fetchJson(
+        "https://m.stock.naver.com/api/stocks/industry/" + encodeURIComponent(industryCode),
+        5000
+      );
+      const gi = g.groupInfo || {};
+      out.name = String(gi.name || "");
+      out.total_count = gi.totalCount == null ? null : gi.totalCount;
+      out.change_rate = numOrNull(gi.changeRate);
+    } catch (e) {
+      /* 무시 */
+    }
+  }
+
+  const results = await Promise.all(
+    peers.map(async (p) => {
+      try {
+        const d = await fetchJson(
+          "https://m.stock.naver.com/api/stock/" + encodeURIComponent(p.code) + "/integration",
+          5000
+        );
+        const vals = {};
+        const ti = d.totalInfos || [];
+        for (let i = 0; i < ti.length; i++) vals[ti[i].code] = ti[i].value;
+        return {
+          code: p.code,
+          name: p.name,
+          market_value: p.market_value,
+          per: numOrNull(vals.per),
+          pbr: numOrNull(vals.pbr),
+        };
+      } catch (e) {
+        return null;
+      }
+    })
+  );
+  const rows = [];
+  for (let i = 0; i < results.length; i++) if (results[i]) rows.push(results[i]);
+  out.peers = rows;
+  out.per = avgBlock(rows.map((r) => r.per));
+  out.pbr = avgBlock(rows.map((r) => r.pbr));
+  return out;
+}
+
 async function fetchFundamentals(code) {
   const infos = {};
+  let integData = {};
   try {
     const integ = await fetchJson(
       "https://m.stock.naver.com/api/stock/" + encodeURIComponent(code) + "/integration",
       7000
     );
+    integData = integ;
     const list = integ.totalInfos || [];
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
@@ -656,6 +769,11 @@ async function fetchFundamentals(code) {
   } catch (e) {
     /* 무시 */
   }
+
+  const extrasPromise = Promise.all([
+    fetchCompanyOverview(code),
+    fetchIndustryCompare(code, integData),
+  ]);
 
   let annual = { periods: [], rows: [] };
   let quarter = { periods: [], rows: [] };
@@ -707,7 +825,14 @@ async function fetchFundamentals(code) {
     }
   }
 
-  return { infos: infos, annual: annual, quarter: quarter };
+  const extras = await extrasPromise;
+  return {
+    infos: infos,
+    annual: annual,
+    quarter: quarter,
+    industry: extras[1],
+    overview: extras[0],
+  };
 }
 
 /**

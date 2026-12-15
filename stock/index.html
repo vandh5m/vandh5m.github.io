@@ -780,6 +780,52 @@
   .val-k { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
   .val-v { font-size: 17px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 
+  /* 기업 개요 */
+  .overview-card {
+    background: linear-gradient(160deg, #f0f9ff, #ffffff 70%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .ov-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+  .ov-title { font-size: 15px; font-weight: 800; color: var(--text); }
+  .ov-body { font-size: 14px; line-height: 1.72; color: #334155; }
+  .ov-body p { margin: 0 0 8px; }
+  .ov-body p:last-child { margin-bottom: 0; }
+
+  /* 동일업종 PER·PBR 비교 */
+  .ind-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .ind-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .ind-name { font-size: 15px; font-weight: 800; color: var(--text); }
+  .ind-meta { font-size: 12.5px; color: var(--muted); }
+  .cmp-row { margin-top: 13px; }
+  .cmp-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .cmp-label { font-size: 13.5px; font-weight: 800; color: var(--text); }
+  .cmp-badge { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+  .cmp-badge.cheap { color: #047857; background: #ecfdf5; border: 1px solid #6ee7b7; }
+  .cmp-badge.rich { color: #b91c1c; background: #fef2f2; border: 1px solid #fca5a5; }
+  .cmp-badge.same { color: #475569; background: #f1f5f9; border: 1px solid #cbd5e1; }
+  .cmp-line { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .cmp-side { font-size: 12px; color: var(--muted); width: 62px; flex-shrink: 0; }
+  .cmp-side.val { text-align: right; width: 72px; color: var(--text); font-weight: 700; }
+  .cmp-bar { height: 8px; background: #eef2f7; border-radius: 999px; overflow: hidden; flex: 1; min-width: 0; }
+  .cmp-bar > span { display: block; height: 100%; border-radius: 999px; }
+  .cmp-bar.mine > span { background: linear-gradient(90deg, #38bdf8, #6366f1); }
+  .cmp-bar.avg > span { background: #94a3b8; }
+  .cmp-vals { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 3px; flex-wrap: wrap; }
+  .cmp-vals b { color: var(--text); }
+  .ind-peers { margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--border); }
+  .peer-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 12.5px; padding: 3px 0; color: var(--muted); }
+  .peer-row .mono { color: var(--text); }
+  .ind-note { font-size: 11.5px; color: var(--muted); margin-top: 9px; line-height: 1.6; }
+
   .range-card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -3375,6 +3421,89 @@ function renderDrawingsBar() {
   });
 }
 
+function fmtVal(v, unit) {
+  return v == null ? "-" : `${Number(v).toFixed(2)}${unit}`;
+}
+
+function cmpBadgeOf(mine, base) {
+  if (mine == null || base == null || base <= 0) return { cls: "same", text: "비교 데이터 없음" };
+  const diff = ((mine - base) / base) * 100;
+  if (diff <= -5) return { cls: "cheap", text: `업종 대비 저평가 ${Math.abs(diff).toFixed(1)}%` };
+  if (diff >= 5) return { cls: "rich", text: `업종 대비 고평가 ${diff.toFixed(1)}%` };
+  return { cls: "same", text: `업종 수준 (${diff > 0 ? "+" : ""}${diff.toFixed(1)}%)` };
+}
+
+function buildOverviewHtml(ov) {
+  if (!ov || !ov.comments || !ov.comments.length) return "";
+  return `
+    <div class="overview-card">
+      <div class="ov-head">
+        <span class="ov-title">🏢 기업 개요 · 주요 사업</span>
+        <span class="ind-meta mono">${escHtml(ov.source || "네이버 증권")}</span>
+      </div>
+      <div class="ov-body">${ov.comments.map((c) => `<p>${escHtml(c)}</p>`).join("")}</div>
+    </div>`;
+}
+
+function buildIndustryHtml(ind, minePer, minePbr) {
+  if (!ind || (!ind.name && !(ind.per && ind.per.avg) && !(ind.pbr && ind.pbr.avg))) return "";
+
+  const cmpRow = (label, unit, mine, block) => {
+    const b = block || {};
+    const avg = b.avg == null ? null : b.avg;
+    const median = b.median == null ? null : b.median;
+    const badge = cmpBadgeOf(mine, avg);
+    const maxV = Math.max(mine || 0, avg || 0, 0.0001);
+    const w = (v) => (v == null ? 0 : Math.min(100, (v / maxV) * 100));
+    const excluded = b.total != null && b.samples != null && b.total > b.samples ? ` (적자·N/A ${b.total - b.samples}종목 제외)` : "";
+    return `
+      <div class="cmp-row">
+        <div class="cmp-top">
+          <span class="cmp-label">${label}</span>
+          <span class="cmp-badge ${badge.cls}">${badge.text}</span>
+        </div>
+        <div class="cmp-line">
+          <span class="cmp-side">이 종목</span>
+          <div class="cmp-bar mine"><span style="width:${w(mine)}%"></span></div>
+          <span class="cmp-side val mono">${fmtVal(mine, unit)}</span>
+        </div>
+        <div class="cmp-line">
+          <span class="cmp-side">업종 평균</span>
+          <div class="cmp-bar avg"><span style="width:${w(avg)}%"></span></div>
+          <span class="cmp-side val mono">${fmtVal(avg, unit)}</span>
+        </div>
+        <div class="cmp-vals">
+          <span>업종 중간값 <b class="mono">${fmtVal(median, unit)}</b></span>
+          <span>표본 ${b.samples == null ? 0 : b.samples}종목${excluded}</span>
+        </div>
+      </div>`;
+  };
+
+  const peers = ind.peers || [];
+  const peerHtml = peers.length
+    ? `<div class="ind-peers">
+        <div class="ind-meta" style="margin-bottom:5px;">비교에 쓴 동일업종 종목</div>
+        ${peers.map((p) => `<div class="peer-row"><span>${escHtml(p.name)} <span class="mono" style="color:var(--muted);">${escHtml(p.code)}</span></span><span class="mono">PER ${fmtVal(p.per, "배")} · PBR ${fmtVal(p.pbr, "배")}</span></div>`).join("")}
+      </div>`
+    : "";
+
+  const metaBits = [];
+  if (ind.total_count) metaBits.push(`업종 ${ind.total_count}종목`);
+  if (ind.change_rate != null) metaBits.push(`업종 등락 ${ind.change_rate > 0 ? "+" : ""}${ind.change_rate}%`);
+
+  return `
+    <div class="ind-card">
+      <div class="ind-head">
+        <span class="ind-name">🏭 ${escHtml(ind.name || "동일업종")}</span>
+        <span class="ind-meta mono">${metaBits.join(" · ")}</span>
+      </div>
+      ${cmpRow("PER", "배", minePer, ind.per)}
+      ${cmpRow("PBR", "배", minePbr, ind.pbr)}
+      ${peerHtml}
+      <div class="ind-note">네이버 증권은 업종 평균 PER·PBR을 따로 제공하지 않아, 같은 업종 시총 상위 ${peers.length}종목(자사 제외)의 값을 직접 평균한 것이에요. 적자(음수)·N/A는 뺐고, 평균은 시총이 작은 종목 하나에 크게 흔들릴 수 있어 중간값도 같이 보여 줍니다.</div>
+    </div>`;
+}
+
 function renderFundamentals() {
   const box = document.getElementById("value-body");
   const f = state.modal.fund;
@@ -3387,6 +3516,12 @@ function renderFundamentals() {
   }
   const inf = f.infos || {};
   const val = (k) => (inf[k] ? inf[k].value : "-");
+  const posNumOf = (k) => {
+    const n = parseFloat(String(val(k)).replace(/[^\d.]/g, ""));
+    return isNaN(n) || n <= 0 ? null : n;
+  };
+  const overviewHtml = buildOverviewHtml(f.overview);
+  const industryHtml = buildIndustryHtml(f.industry, posNumOf("per"), posNumOf("pbr"));
 
   const hi52 = parseInt(String(val("highPriceOf52Weeks")).replace(/[^\d]/g, "") || "0", 10);
   const lo52 = parseInt(String(val("lowPriceOf52Weeks")).replace(/[^\d]/g, "") || "0", 10);
@@ -3445,6 +3580,8 @@ function renderFundamentals() {
   }
 
   box.innerHTML = `
+    ${overviewHtml}
+    ${industryHtml}
     <div class="val-grid">
       <div class="val-box"><div class="val-k">시가총액</div><div class="val-v mono">${val("marketValue")}</div></div>
       <div class="val-box"><div class="val-k">PER / 추정</div><div class="val-v mono">${val("per")} / ${val("cnsPer")}</div></div>
