@@ -3426,7 +3426,8 @@ function fmtVal(v, unit) {
 }
 
 function cmpBadgeOf(mine, base) {
-  if (mine == null || base == null || base <= 0) return { cls: "same", text: "비교 데이터 없음" };
+  if (mine == null) return { cls: "same", text: "이 종목 값 없음 (적자·N/A)" };
+  if (base == null || base <= 0) return { cls: "same", text: "비교 데이터 없음" };
   const diff = ((mine - base) / base) * 100;
   if (diff <= -5) return { cls: "cheap", text: `업종 대비 저평가 ${Math.abs(diff).toFixed(1)}%` };
   if (diff >= 5) return { cls: "rich", text: `업종 대비 고평가 ${diff.toFixed(1)}%` };
