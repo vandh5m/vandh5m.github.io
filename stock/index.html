@@ -1890,6 +1890,7 @@ function escHtml(v) {
 function normalizeAiPortfolio(raw, cfg) {
   const conf = cfg || aiConfig();
   const src = raw && typeof raw === "object" ? raw : {};
+  const meta = src.meta && typeof src.meta === "object" ? src.meta : {};
   const num = (v) => Number(v) || 0;
   const holdings = Array.isArray(src.holdings) ? src.holdings.filter((h) => h && h.code && num(h.qty) > 0).map((h) => ({
     code: String(h.code), name: String(h.name || h.code), qty: Math.round(num(h.qty)), avg_price: num(h.avg_price)
@@ -1905,12 +1906,12 @@ function normalizeAiPortfolio(raw, cfg) {
     title: String(n.title || ""), body: String(n.body || "")
   })) : [];
   return {
-    account_id: String(src.account_id || conf.id),
-    label: String(src.label || conf.label),
-    period: String(src.period || ""),
-    start_date: String(src.start_date || ""),
-    end_date: String(src.end_date || ""),
-    seed: num(src.seed) || 10000000,
+    account_id: String(src.account_id || src.account || meta.id || conf.id),
+    label: String(src.label || meta.label || conf.label),
+    period: String(src.period || meta.period_label || ""),
+    start_date: String(src.start_date || meta.start || ""),
+    end_date: String(src.end_date || meta.end || ""),
+    seed: num(src.seed) || num(src.total_deposited) || 10000000,
     cash: num(src.cash),
     holdings: holdings,
     trades: trades,
@@ -1997,7 +1998,7 @@ function renderHero() {
   const pnlPct = seed > 0 ? (pnl / seed) * 100 : 0;
 
   document.getElementById("hero-label-text").textContent = isAi
-    ? `${cfg.label} 총 평가자산`
+    ? `${(data && data.label) ? data.label : cfg.label} 총 평가자산`
     : "내 총 평가자산 (개인재화)";
 
   const badge = document.getElementById("period-badge");
