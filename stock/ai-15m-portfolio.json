@@ -1,7 +1,14 @@
 {
   "account": "ai_15m",
-  "cash": 48000,
-  "holdings": [],
+  "cash": 12650,
+  "holdings": [
+    {
+      "avg_price": 35350.0,
+      "code": "005290",
+      "name": "동진쎄미켐",
+      "qty": 1
+    }
+  ],
   "meta": {
     "end": null,
     "id": "ai_15m",
@@ -22,7 +29,20 @@
     }
   ],
   "total_deposited": 48000,
-  "trades": [],
+  "trades": [
+    {
+      "amount": 35350,
+      "code": "005290",
+      "created_at": "12/17 11:23",
+      "id": 28,
+      "memo": "[4.8만 원 동일 시드 첫 진입] 당일 +1.73% 초입, 15분봉 20선(35,015원) +1.10% 지지 및 저점 35,250원 3연속 방어 양봉, 외인·기관 쌍끌이·PER 6.04배. 익절 +7%(37,880원) / 손절 -7%(32,920원).",
+      "name": "동진쎄미켐",
+      "price": 35350,
+      "qty": 1,
+      "realized_pnl": null,
+      "side": "buy"
+    }
+  ],
   "watchlist": [
     {
       "code": "253590",
