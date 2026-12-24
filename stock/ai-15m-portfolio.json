@@ -1,18 +1,12 @@
 {
   "account": "ai_15m",
-  "cash": 4275,
+  "cash": 16965,
   "holdings": [
     {
       "avg_price": 35350.0,
       "code": "005290",
       "name": "동진쎄미켐",
       "qty": 1
-    },
-    {
-      "avg_price": 3925.0,
-      "code": "088350",
-      "name": "한화생명",
-      "qty": 3
     },
     {
       "avg_price": 13300.0,
@@ -51,6 +45,18 @@
   ],
   "total_deposited": 78000,
   "trades": [
+    {
+      "amount": 12690,
+      "code": "088350",
+      "created_at": "12/24 09:52",
+      "id": 32,
+      "memo": "[+7% 익절 체결] 평단 3,925원 대비 +7.77%(+915원) 도달, 4,200원 익절선 상향 돌파로 전량(3주) 익절 청산.",
+      "name": "한화생명",
+      "price": 4230,
+      "qty": 3,
+      "realized_pnl": 915,
+      "side": "sell"
+    },
     {
       "amount": 26600,
       "code": "253590",
