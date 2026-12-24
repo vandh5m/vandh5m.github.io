@@ -1,6 +1,6 @@
 {
   "account": "ai_15m",
-  "cash": 3335,
+  "cash": 103335,
   "holdings": [
     {
       "avg_price": 35350.0,
@@ -49,7 +49,7 @@
       "title": "15분봉 반도체 단타 실험 시작"
     }
   ],
-  "total_deposited": 78000,
+  "total_deposited": 178000,
   "trades": [
     {
       "amount": 13630,
