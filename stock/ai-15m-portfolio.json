@@ -1,6 +1,6 @@
 {
   "account": "ai_15m",
-  "cash": 103335,
+  "cash": 35335,
   "holdings": [
     {
       "avg_price": 35350.0,
@@ -25,8 +25,8 @@
     "end": null,
     "id": "ai_15m",
     "kind": "ai",
-    "label": "⚡ 15분봉 단타 (4.8만 내기)",
-    "period_label": "2026.12.17 ~ (홍기님 실전 4.8만 원 동일 시드 단타 내기)",
+    "label": "⚡ 15분봉 단타 (11만 내기)",
+    "period_label": "2026.12.17 ~ (홍기님 실전 11만 원 동일 시드 단타 내기)",
     "start": "2026-12-17"
   },
   "notes": [
@@ -49,7 +49,7 @@
       "title": "15분봉 반도체 단타 실험 시작"
     }
   ],
-  "total_deposited": 178000,
+  "total_deposited": 110000,
   "trades": [
     {
       "amount": 13630,
