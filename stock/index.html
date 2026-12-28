@@ -3723,6 +3723,9 @@ function buildSrimHtml(f, q) {
   const ke = keState();
   const keVal = keCalc(ke);
   const keOk = isFinite(keVal) && keVal > 0 && keVal <= 50;
+  const keRfTxt = Number(ke.rf).toFixed(1);
+  const keBetaTxt = Number(ke.beta).toFixed(1);
+  const keMrpTxt = Number(ke.mrp).toFixed(1);
 
   const keGuideCard = `
     <div class="range-card srim-card">
@@ -3768,15 +3771,15 @@ function buildSrimHtml(f, q) {
       </div>
       <div class="srim-lead">Rf·β·MRP를 바꾸면 결과가 바로 다시 계산돼요. 마음에 드는 값이 나오면 [S-RIM에 적용]을 눌러 아래 S-RIM 적정주가까지 한 번에 갱신하세요.</div>
       <div class="capm-grid">
-        <div class="capm-field"><label for="ke-rf">Rf 무위험수익률 (%)</label><input id="ke-rf" class="mono" type="number" inputmode="decimal" step="0.1" min="0" max="20" value="${ke.rf}"><small>예: 국고채 3년 3.2%</small></div>
-        <div class="capm-field"><label for="ke-beta">β 베타</label><input id="ke-beta" class="mono" type="number" inputmode="decimal" step="0.1" min="-5" max="5" value="${ke.beta}"><small>시장 = 1.0</small></div>
-        <div class="capm-field"><label for="ke-mrp">MRP 시장위험프리미엄 (%)</label><input id="ke-mrp" class="mono" type="number" inputmode="decimal" step="0.1" min="0" max="20" value="${ke.mrp}"><small>통상 5~7 · 기본 6.0</small></div>
+        <div class="capm-field"><label for="ke-rf">Rf 무위험수익률 (%)</label><input id="ke-rf" class="mono" type="number" inputmode="decimal" step="0.1" min="0" max="20" value="${keRfTxt}"><small>예: 국고채 3년 3.2%</small></div>
+        <div class="capm-field"><label for="ke-beta">β 베타</label><input id="ke-beta" class="mono" type="number" inputmode="decimal" step="0.1" min="-5" max="5" value="${keBetaTxt}"><small>시장 = 1.0</small></div>
+        <div class="capm-field"><label for="ke-mrp">MRP 시장위험프리미엄 (%)</label><input id="ke-mrp" class="mono" type="number" inputmode="decimal" step="0.1" min="0" max="20" value="${keMrpTxt}"><small>통상 5~7 · 기본 6.0</small></div>
       </div>
       <div class="capm-result">
         <div class="capm-result-main">
           <span>계산된 요구수익률 Ke</span>
           <b class="mono" id="ke-result-value">${keOk ? keVal.toFixed(1) + "%" : "값을 확인해 주세요"}</b>
-          <code id="ke-result-formula">${keOk ? `Rf ${ke.rf}% + β ${ke.beta} × MRP ${ke.mrp}% = ${keVal.toFixed(1)}%` : "Rf·β·MRP에 올바른 숫자를 넣어 주세요"}</code>
+          <code id="ke-result-formula">${keOk ? `Rf ${keRfTxt}% + β ${keBetaTxt} × MRP ${keMrpTxt}% = ${keVal.toFixed(1)}%` : "Rf·β·MRP에 올바른 숫자를 넣어 주세요"}</code>
         </div>
         <button class="capm-apply" id="ke-apply" type="button" ${keOk ? "" : "disabled"}>S-RIM에 적용</button>
       </div>
@@ -4035,7 +4038,7 @@ function renderFundamentals() {
     const ok = valid && isFinite(keVal) && keVal > 0 && keVal <= 50;
     if (keResultVal) keResultVal.textContent = ok ? keVal.toFixed(1) + "%" : "값을 확인해 주세요";
     if (keResultFormula) keResultFormula.textContent = ok
-      ? `Rf ${rf}% + β ${beta} × MRP ${mrp}% = ${keVal.toFixed(1)}%`
+      ? `Rf ${rf.toFixed(1)}% + β ${beta.toFixed(1)} × MRP ${mrp.toFixed(1)}% = ${keVal.toFixed(1)}%`
       : "Rf 0~20, β -5~5, MRP 0~20 범위의 숫자를 넣어 주세요";
     if (keApply) keApply.disabled = !ok;
     return ok ? keVal : null;
