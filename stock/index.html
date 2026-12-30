@@ -927,6 +927,37 @@
     .ke-terms { grid-template-columns: 1fr; }
   }
 
+  /* 가치투자 신호등 요약 바 · 그레이엄 넘버 · 피오트로스키 F-스코어 */
+  .vlab-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+  @media (max-width: 620px) { .vlab-summary { grid-template-columns: 1fr; } }
+  .vsum-card { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .vsum-k { font-size: 11.5px; font-weight: 800; color: var(--muted); margin-bottom: 5px; }
+  .vsum-v { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .vsum-sub { font-size: 12px; color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
+  .vpill { display: inline-flex; align-items: center; font-size: 13px; font-weight: 800; border-radius: 999px; padding: 4px 11px; white-space: nowrap; border: 1px solid var(--border); }
+  .vpill.good { color: #047857; background: #ecfdf5; border-color: #6ee7b7; }
+  .vpill.warn { color: #b45309; background: #fffbeb; border-color: #fcd34d; }
+  .vpill.bad { color: #b91c1c; background: #fef2f2; border-color: #fca5a5; }
+  .vpill.mid { color: #0369a1; background: #f0f9ff; border-color: #7dd3fc; }
+  .vpill.none { color: var(--muted); background: var(--card-2); border-color: var(--border); }
+  .vbadge { display: inline-block; font-size: 10.5px; font-weight: 800; border-radius: 999px; padding: 1px 7px; border: 1px solid var(--border); vertical-align: middle; }
+  .vbadge.ovr { color: var(--accent); background: var(--accent-bg); border-color: var(--accent-border); }
+  .fgroup { margin-top: 14px; }
+  .fgroup-title { font-size: 13px; font-weight: 800; color: var(--accent); margin-bottom: 2px; }
+  .fitem { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .fitem-title { font-size: 14px; font-weight: 800; color: var(--text); line-height: 1.45; }
+  .fitem-ev { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
+  .fitem-ev b { color: #334155; }
+  .ftog { display: flex; gap: 6px; }
+  .ftog button { width: 46px; padding: 9px 0; border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); color: var(--muted); font-size: 15px; font-weight: 800; cursor: pointer; font-family: inherit; }
+  .ftog button.on-o { background: #ecfdf5; border-color: #34d399; color: #047857; }
+  .ftog button.on-x { background: #fef2f2; border-color: #f87171; color: #b91c1c; }
+  .fscore-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--accent-bg); border: 1px solid var(--accent-border); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+  .fscore-main { min-width: 0; flex: 1 1 170px; }
+  .fscore-main span { display: block; font-size: 11.5px; font-weight: 800; color: var(--muted); }
+  .fscore-main b { display: block; font-size: 24px; font-weight: 800; color: var(--accent); line-height: 1.3; }
+  .fscore-main code { display: block; font-family: "JetBrains Mono", "Pretendard", monospace; font-size: 11.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+
   .range-track {
     position: relative;
     height: 10px;
@@ -3911,6 +3942,431 @@ function buildSrimHtml(f, q) {
     </div>`;
 }
 
+/* ═══════════ 가치투자 신호등: 그레이엄 넘버 · 피오트로스키 F-스코어 ═══════════ */
+function vlabParseNum(v) {
+  if (v == null) return null;
+  const s = String(v).replace(/,/g, "").replace(/[^0-9.\-]/g, "");
+  if (!/\d/.test(s)) return null;
+  const n = parseFloat(s);
+  return isFinite(n) ? n : null;
+}
+
+/* 이 종목의 실제 재무 데이터(마지막 결산 연도 + 전년도)에서 뽑을 수 있는 값 */
+function vlabBase(f, q) {
+  const annual = (f && f.annual) || {};
+  const rows = annual.rows || [];
+  const periods = annual.periods || [];
+  const idx = srimLastActualIdx(periods);
+  const prevIdx = idx > 0 ? idx - 1 : -1;
+  const periodLabel = idx >= 0 ? String(periods[idx] || "") : (periods.length ? String(periods[periods.length - 1]) : "");
+  const prevLabel = prevIdx >= 0 ? String(periods[prevIdx] || "") : "";
+
+  const pickAt = (prefixes, i) => {
+    if (i < 0) return null;
+    const row = srimRow(rows, prefixes);
+    if (!row || !row.vals || i >= row.vals.length) return null;
+    return vlabParseNum(row.vals[i]);
+  };
+  const cur = (prefixes) => pickAt(prefixes, idx);
+  const prev = (prefixes) => pickAt(prefixes, prevIdx);
+
+  const inf = (f && f.infos) || {};
+  const infVal = (k) => (inf[k] && inf[k].value != null ? inf[k].value : null);
+
+  const auto = {
+    ni: cur(["당기순이익"]),
+    cfo: cur(["영업활동현금흐름"]),
+    assets: cur(["자산총계"]),
+    sales: cur(["매출액"]),
+    shares: cur(["발행주식수"])
+  };
+  const prior = {
+    ni: prev(["당기순이익"]),
+    cfo: prev(["영업활동현금흐름"]),
+    assets: prev(["자산총계"]),
+    sales: prev(["매출액"]),
+    shares: prev(["발행주식수"]),
+    roa: prev(["ROA"])
+  };
+  const curRoa = cur(["ROA"]);
+  const price = q && Number(q.price) > 0 ? Number(q.price) : 0;
+
+  return {
+    code: String((q && q.code) || state.modal.code || ""),
+    idx: idx,
+    prevIdx: prevIdx,
+    periodLabel: periodLabel,
+    prevLabel: prevLabel,
+    auto: auto,
+    prior: prior,
+    curRoa: curRoa,
+    eps: vlabParseNum(infVal("eps")),
+    bps: vlabParseNum(infVal("bps")),
+    epsRow: cur(["EPS"]),
+    bpsRow: cur(["BPS"]),
+    price: price
+  };
+}
+
+/* 이 종목 실제 수치 대입 카드의 ω 1.0 적정주가와 같은 식 (요구수익률은 현재 적용값) */
+function computeSrimBasePrice(f, q) {
+  const annual = (f && f.annual) || {};
+  const periods = annual.periods || [];
+  const rows = annual.rows || [];
+  const idx = srimLastActualIdx(periods);
+  const eqRowHit = srimRow(rows, ["자본총계(지배)", "자본총계", "자기자본총계", "자기자본"]);
+  const eq = srimPick(eqRowHit, idx);
+  const roeP = srimPick(srimRow(rows, ["ROE"]), idx);
+  const shP = srimPick(srimRow(rows, ["발행주식수"]), idx);
+  const bpsP = srimPick(srimRow(rows, ["BPS"]), idx);
+  const rate = state.modal.srimRate || 8;
+  const roe = roeP ? roeP.value : null;
+  const equityEok = eq ? eq.value : null;
+  const shares = shP ? shP.value : null;
+  const bps = bpsP ? bpsP.value : null;
+  const canEquity = equityEok != null && equityEok > 0;
+  const canShares = shares != null && shares > 0;
+  const canBps = bps != null && bps > 0;
+  if (roe == null || (!canEquity && !canBps)) return null;
+  const denom = 1 + rate / 100 - 1.0;
+  if (!(denom > 0)) return null;
+  let price = null;
+  if (canEquity) {
+    const valueEok = equityEok + (equityEok * (roe / 100 - rate / 100)) / denom;
+    if (canShares && valueEok > 0) price = (valueEok * 1e8) / shares;
+  } else {
+    price = bps * (1 + (roe / 100 - rate / 100) / denom);
+  }
+  return (price != null && isFinite(price) && price > 0) ? price : null;
+}
+
+function vlabGapTxt(gap) {
+  return `${gap >= 0 ? "+" : "−"}${Math.abs(gap).toFixed(1)}%`;
+}
+function vlabVerdict(gap) {
+  if (gap >= 15) return { text: `저평가 ${vlabGapTxt(gap)}`, cls: "good" };
+  if (gap <= -15) return { text: `고평가 ${vlabGapTxt(gap)}`, cls: "bad" };
+  return { text: `적정 ${vlabGapTxt(gap)}`, cls: "mid" };
+}
+function vlabFBand(score) {
+  if (score >= 8) return { text: "최상위", cls: "good" };
+  if (score >= 5) return { text: "보통", cls: "mid" };
+  return { text: "주의", cls: "warn" };
+}
+
+/* ── 그레이엄 넘버: √(22.5 × EPS × BPS) ── */
+function vlabGraham(base) {
+  const eps = base.eps != null ? base.eps : base.epsRow;
+  const bps = base.bps != null ? base.bps : base.bpsRow;
+  if (eps == null || bps == null) return { ok: false, reason: "EPS·BPS 값이 없어 계산할 수 없어요" };
+  if (eps <= 0) return { ok: false, reason: "적자(EPS 0 이하)라 그레이엄 넘버를 계산할 수 없어요" };
+  if (bps <= 0) return { ok: false, reason: "자본잠식(BPS 0 이하)이라 그레이엄 넘버를 계산할 수 없어요" };
+  const num = Math.sqrt(22.5 * eps * bps);
+  const gap = base.price > 0 ? ((num - base.price) / base.price) * 100 : null;
+  return { ok: true, num: num, gap: gap, eps: eps, bps: bps };
+}
+
+function buildGrahamNumberHtml(base) {
+  const price = base.price;
+  const g = vlabGraham(base);
+  const eps = base.eps != null ? base.eps : base.epsRow;
+  const bps = base.bps != null ? base.bps : base.bpsRow;
+  const epsTxt = eps != null ? srimPrice(eps) : "없음";
+  const bpsTxt = bps != null ? srimPrice(bps) : "없음";
+  const box = (k, v) => `<div><span>${k}</span><b class="mono">${v}</b></div>`;
+  const epsSrc = base.eps != null ? "네이버 증권 현재 표시 EPS(최근 4분기 합산)" : (base.periodLabel ? base.periodLabel + " 결산 EPS" : "재무제표 EPS");
+  const bpsSrc = base.bps != null ? "네이버 증권 현재 표시 BPS(최근 분기 자본)" : (base.periodLabel ? base.periodLabel + " 결산 BPS" : "재무제표 BPS");
+
+  let body;
+  if (g.ok) {
+    const band = g.gap != null ? vlabVerdict(g.gap) : null;
+    const side = g.gap == null ? "현재가를 불러오면 비교해 드려요"
+      : (g.gap > 0 ? `현재가 ${srimPrice(price)}가 그레이엄 넘버보다 ${Math.abs(g.gap).toFixed(1)}% 아래예요`
+        : `현재가 ${srimPrice(price)}가 그레이엄 넘버보다 ${Math.abs(g.gap).toFixed(1)}% 위예요`);
+    body = `
+      <div class="srim-inputs">
+        ${box("EPS (주당순이익)", epsTxt)}
+        ${box("BPS (주당순자산)", bpsTxt)}
+        ${box("그레이엄 넘버 (안전선)", srimPrice(g.num))}
+        ${box("현재가", price > 0 ? srimPrice(price) : "-")}
+      </div>
+      <div class="srim-calc">
+        <div><span>계산</span><code class="mono">√(22.5 × ${srimPrice(g.eps)} × ${srimPrice(g.bps)}) = ${srimPrice(g.num)}</code></div>
+      </div>
+      <div class="capm-result">
+        <div class="capm-result-main">
+          <span>현재가 vs 그레이엄 넘버</span>
+          <b class="mono">${band ? band.text : "-"}</b>
+          <code>${side}</code>
+        </div>
+        ${band ? `<span class="vpill ${band.cls}">${band.text}</span>` : ""}
+      </div>`;
+  } else {
+    body = `
+      <div class="srim-inputs">
+        ${box("EPS (주당순이익)", epsTxt)}
+        ${box("BPS (주당순자산)", bpsTxt)}
+        ${box("현재가", price > 0 ? srimPrice(price) : "-")}
+      </div>
+      <div class="srim-empty" style="margin-top:10px;"><b>계산 불가 (적자/데이터 없음)</b> — ${escHtml(g.reason)}</div>`;
+  }
+
+  return `
+    <div class="range-card srim-card" id="vlab-graham-card">
+      <div class="srim-head">
+        <span class="srim-title">🛡️ 그레이엄 넘버 (안전한 매수 상한선)</span>
+        <span class="srim-tag">√(22.5 × EPS × BPS)</span>
+      </div>
+      <div class="srim-lead">벤저민 그레이엄이 "이익(EPS)과 자산(BPS)이 둘 다 받쳐 주는 보수적 적정가"로 제안한 값이에요. PER 15배 × PBR 1.5배 = 22.5를 EPS·BPS에 곱한 뒤 제곱근을 씌워요. 현재 주가가 이 선 <b>아래</b>면 안전 여유가 있다고 보고, <b>위</b>면 비싸다고 봐요.</div>
+      ${body}
+      <div class="srim-note">${epsSrc} · ${bpsSrc} 기준이라 따로 입력할 값은 없어요. 그레이엄 넘버는 모든 기업에 맞는 정답이 아니라 "보수적인 매수 상한선"이니, 같은 업종·비슷한 회사끼리 비교해 보세요.</div>
+    </div>`;
+}
+
+/* ── 피오트로스키 F-스코어: 9개 항목 O/X ── */
+const VLAB_F_KEY = "value_fscore_v1";
+const VLAB_F_GROUPS = ["수익성 (4)", "재무구조 (3)", "영업효율 (2)"];
+const VLAB_F_ITEMS = [
+  {
+    id: "f1", group: 0, label: "ROA > 0 — 흑자를 냈는가",
+    auto: (b) => {
+      if (b.auto.ni != null) return { v: b.auto.ni > 0 ? 1 : 0, ev: `당기순이익 <b>${srimEok(b.auto.ni)}</b> (${escHtml(b.periodLabel)})` };
+      if (b.eps != null) return { v: b.eps > 0 ? 1 : 0, ev: `EPS <b>${srimPrice(b.eps)}</b>` };
+      return null;
+    }
+  },
+  {
+    id: "f2", group: 0, label: "영업활동현금흐름 > 0 — 장사로 현금이 들어왔는가",
+    auto: (b) => b.auto.cfo == null ? null : { v: b.auto.cfo > 0 ? 1 : 0, ev: `영업활동현금흐름 <b>${srimEok(b.auto.cfo)}</b> (${escHtml(b.periodLabel)})` }
+  },
+  {
+    id: "f3", group: 0, label: "ROA 전년 대비 증가 — 수익성이 좋아졌는가",
+    auto: (b) => {
+      if (b.curRoa != null && b.prior.roa != null) {
+        return { v: b.curRoa > b.prior.roa ? 1 : 0, ev: `ROA <b>${Number(b.prior.roa).toFixed(2)}% → ${Number(b.curRoa).toFixed(2)}%</b> (${escHtml(b.prevLabel)} → ${escHtml(b.periodLabel)})` };
+      }
+      if (b.auto.ni != null && b.prior.ni != null && b.auto.assets > 0 && b.prior.assets > 0) {
+        const r1 = (b.prior.ni / b.prior.assets) * 100;
+        const r2 = (b.auto.ni / b.auto.assets) * 100;
+        return { v: r2 > r1 ? 1 : 0, ev: `ROA <b>${r1.toFixed(2)}% → ${r2.toFixed(2)}%</b> (당기순이익÷자산)` };
+      }
+      return null;
+    }
+  },
+  {
+    id: "f4", group: 0, label: "영업활동현금흐름 > 당기순이익 — 이익이 진짜 현금으로 들어왔는가",
+    auto: (b) => (b.auto.cfo == null || b.auto.ni == null) ? null : {
+      v: b.auto.cfo > b.auto.ni ? 1 : 0,
+      ev: `영업활동현금흐름 <b>${srimEok(b.auto.cfo)}</b> vs 당기순이익 <b>${srimEok(b.auto.ni)}</b> (${escHtml(b.periodLabel)})`
+    }
+  },
+  {
+    id: "f5", group: 1, label: "장기부채 비율 전년 대비 감소 — 빚 부담이 줄었는가",
+    hint: "DART 재무상태표 → 비유동부채(장기차입금·사채) ÷ 자산총계를 전년과 비교",
+    auto: () => null
+  },
+  {
+    id: "f6", group: 1, label: "유동비율 전년 대비 증가 — 단기 지급 능력이 좋아졌는가",
+    hint: "DART 재무상태표 → 유동자산 ÷ 유동부채를 전년과 비교",
+    auto: () => null
+  },
+  {
+    id: "f7", group: 1, label: "신주 발행 없음 — 주식을 더 찍어 주주를 희석하지 않았는가",
+    auto: (b) => {
+      if (b.auto.shares == null || b.prior.shares == null) return null;
+      const issued = b.auto.shares > b.prior.shares * 1.0005;
+      return {
+        v: issued ? 0 : 1,
+        ev: `발행주식수 <b>${Math.round(b.prior.shares).toLocaleString("ko-KR")} → ${Math.round(b.auto.shares).toLocaleString("ko-KR")}주</b> (${escHtml(b.prevLabel)} → ${escHtml(b.periodLabel)})`
+      };
+    }
+  },
+  {
+    id: "f8", group: 2, label: "매출총이익률 전년 대비 증가 — 원가 효율이 좋아졌는가",
+    hint: "DART 손익계산서 → 매출총이익(매출액 − 매출원가) ÷ 매출액을 전년과 비교",
+    auto: () => null
+  },
+  {
+    id: "f9", group: 2, label: "자산회전율 전년 대비 증가 — 자산을 매출로 잘 굴렸는가",
+    auto: (b) => {
+      if (b.auto.sales == null || b.prior.sales == null || !(b.auto.assets > 0) || !(b.prior.assets > 0)) return null;
+      const t1 = b.prior.sales / b.prior.assets;
+      const t2 = b.auto.sales / b.auto.assets;
+      return { v: t2 > t1 ? 1 : 0, ev: `매출 ÷ 자산 <b>${t1.toFixed(2)}회 → ${t2.toFixed(2)}회</b> (${escHtml(b.prevLabel)} → ${escHtml(b.periodLabel)})` };
+    }
+  }
+];
+
+function vlabFLoad(code) {
+  try {
+    const all = JSON.parse(localStorage.getItem(VLAB_F_KEY) || "{}");
+    const c = (all && typeof all === "object") ? all[code] : null;
+    return (c && typeof c === "object") ? c : {};
+  } catch (e) { return {}; }
+}
+function vlabFSave(code, itemId, state) {
+  try {
+    const all = JSON.parse(localStorage.getItem(VLAB_F_KEY) || "{}");
+    const o = (all && typeof all === "object") ? all : {};
+    const c = (o[code] && typeof o[code] === "object") ? o[code] : {};
+    if (state == null) delete c[itemId]; else c[itemId] = state;
+    o[code] = c;
+    localStorage.setItem(VLAB_F_KEY, JSON.stringify(o));
+  } catch (e) {}
+}
+function vlabFEffective(item, base, ov) {
+  const o = ov || {};
+  const has = Object.prototype.hasOwnProperty.call(o, item.id);
+  const av = item.auto ? item.auto(base) : null;
+  if (has) {
+    const s = o[item.id];
+    return { state: (s === 1 || s === 0) ? s : null, auto: av, overridden: true };
+  }
+  if (av) return { state: av.v, auto: av, overridden: false };
+  return { state: null, auto: null, overridden: false };
+}
+function vlabFScoreCalc(base, ov) {
+  const items = VLAB_F_ITEMS.map((item) => ({ item: item, eff: vlabFEffective(item, base, ov) }));
+  let score = 0;
+  let determined = 0;
+  let autoCount = 0;
+  items.forEach((x) => {
+    if (x.eff.state != null) { determined++; if (x.eff.state === 1) score++; }
+    if (x.eff.auto && !x.eff.overridden) autoCount++;
+  });
+  return { items: items, score: score, determined: determined, undetermined: VLAB_F_ITEMS.length - determined, autoCount: autoCount };
+}
+
+function buildFScoreHtml(base, code) {
+  const ov = vlabFLoad(code);
+  const groupsHtml = VLAB_F_GROUPS.map((gName, gi) => {
+    const rows = VLAB_F_ITEMS.filter((it) => it.group === gi).map((it) => {
+      const eff = vlabFEffective(it, base, ov);
+      let ev = eff.auto ? eff.auto.ev : (it.hint || "DART 재무제표에서 확인해 주세요");
+      if (eff.auto && eff.overridden) ev += " <span style=\"color:var(--muted);\">(자동값 기준)</span>";
+      return `
+        <div class="fitem">
+          <div>
+            <div class="fitem-title">${it.label} <span class="vbadge ovr" data-fovr="${it.id}" style="display:none;">직접 설정</span></div>
+            <div class="fitem-ev">${ev}</div>
+          </div>
+          <div class="ftog" role="group" aria-label="${escHtml(it.label)}">
+            <button type="button" data-ftog="${it.id}:1" class="${eff.state === 1 ? "on-o" : ""}" aria-pressed="${eff.state === 1}">O</button>
+            <button type="button" data-ftog="${it.id}:0" class="${eff.state === 0 ? "on-x" : ""}" aria-pressed="${eff.state === 0}">X</button>
+          </div>
+        </div>`;
+    }).join("");
+    return `<div class="fgroup"><div class="fgroup-title">${gName}</div>${rows}</div>`;
+  }).join("");
+
+  return `
+    <div class="range-card srim-card" id="vlab-f-card">
+      <div class="srim-head">
+        <span class="srim-title">🔍 피오트로스키 F-스코어</span>
+        <span class="srim-tag">0~9점 · 재무 지뢰 필터</span>
+      </div>
+      <div class="srim-lead">스탠퍼드 회계학 교수 조셉 피오트로스키가 만든 재무 건전성 점수예요. 재무제표가 <b>수익성 4 · 재무구조 3 · 영업효율 2</b>까지 9개 항목을 하나하나 통과하는지 세서, <b>8~9점 최상위 · 5~7점 보통 · 0~4점 주의</b>로 봐요. 데이터로 바로 확인되는 항목은 자동으로 채워지고, 나머지는 DART에서 확인해 O/X를 눌러 주세요.</div>
+      ${groupsHtml}
+      <div class="fscore-row">
+        <div class="fscore-main">
+          <span>F-스코어 합계</span>
+          <b class="mono" id="vlab-f-score">- / 9</b>
+          <code id="vlab-f-sub">-</code>
+        </div>
+        <span class="vpill none" id="vlab-f-pill">-</span>
+      </div>
+      <div class="srim-note">9개 항목 중 <b>미확인</b>은 점수에 넣지 않아요(O·X를 누를 때까지 대기). 자동으로 채워진 항목도 눌러서 직접 바꿀 수 있고, 누른 내용은 이 종목(${escHtml(code)})에만 저장돼요. 같은 O/X를 다시 누르면 자동값으로 돌아가요. 금융·지주회사처럼 재무제표 구조가 특별한 업종은 점수가 착시할 수 있어요.</div>
+    </div>`;
+}
+
+function paintFScoreDom(res) {
+  const scoreEl = document.getElementById("vlab-f-score");
+  if (scoreEl) scoreEl.textContent = `${res.score} / 9`;
+  const subEl = document.getElementById("vlab-f-sub");
+  if (subEl) subEl.textContent = `통과 ${res.score} · 미통과 ${res.determined - res.score} · 미확인 ${res.undetermined}`;
+  const pillEl = document.getElementById("vlab-f-pill");
+  if (pillEl) {
+    if (res.determined === 0) { pillEl.className = "vpill none"; pillEl.textContent = "입력 대기"; }
+    else { const band = vlabFBand(res.score); pillEl.className = "vpill " + band.cls; pillEl.textContent = `${band.text} (${res.score}/9)`; }
+  }
+}
+
+function buildValueSummaryHtml() {
+  return `
+    <div class="vlab-summary" id="vlab-summary">
+      <div class="vsum-card">
+        <div class="vsum-k">S-RIM 적정가 (현재 요구수익률)</div>
+        <div class="vsum-v"><span class="vpill none" id="vsum-srim-pill">데이터 대기</span></div>
+        <div class="vsum-sub mono" id="vsum-srim-sub">-</div>
+      </div>
+      <div class="vsum-card">
+        <div class="vsum-k">그레이엄 넘버 (안전선)</div>
+        <div class="vsum-v"><span class="vpill none" id="vsum-graham-pill">데이터 대기</span></div>
+        <div class="vsum-sub mono" id="vsum-graham-sub">-</div>
+      </div>
+      <div class="vsum-card">
+        <div class="vsum-k">피오트로스키 F-스코어</div>
+        <div class="vsum-v"><span class="vpill none" id="vsum-f-pill">입력 대기</span></div>
+        <div class="vsum-sub mono" id="vsum-f-sub">-</div>
+      </div>
+    </div>`;
+}
+
+function paintValueSummary() {
+  const summary = document.getElementById("vlab-summary");
+  if (!summary) return;
+  const f = state.modal.fund;
+  const q = state.modal.quote;
+  if (!f || !q) return;
+  const base = vlabBase(f, q);
+  const price = base.price;
+  const setPill = (id, text, cls) => { const el = document.getElementById(id); if (el) { el.className = "vpill " + cls; el.textContent = text; } };
+  const setSub = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+
+  /* 1) S-RIM 적정가 (ω 1.0) */
+  const srimP = computeSrimBasePrice(f, q);
+  if (srimP != null && price > 0) {
+    const gap = ((srimP - price) / price) * 100;
+    const band = vlabVerdict(gap);
+    setPill("vsum-srim-pill", band.text, band.cls);
+    setSub("vsum-srim-sub", `적정가 ${srimPrice(srimP)} · 현재가 대비 ${vlabGapTxt(gap)}`);
+  } else if (srimP != null) {
+    setPill("vsum-srim-pill", "현재가 대기", "none");
+    setSub("vsum-srim-sub", `적정가 ${srimPrice(srimP)}`);
+  } else {
+    setPill("vsum-srim-pill", "데이터 대기", "none");
+    setSub("vsum-srim-sub", "ROE·자기자본·발행주식수 값이 있어야 계산돼요");
+  }
+
+  /* 2) 그레이엄 넘버 */
+  const g = vlabGraham(base);
+  if (g.ok) {
+    if (g.gap != null) {
+      const band = vlabVerdict(g.gap);
+      setPill("vsum-graham-pill", band.text, band.cls);
+      setSub("vsum-graham-sub", `넘버 ${srimPrice(g.num)} · 현재가 대비 ${vlabGapTxt(g.gap)}`);
+    } else {
+      setPill("vsum-graham-pill", "현재가 대기", "none");
+      setSub("vsum-graham-sub", `넘버 ${srimPrice(g.num)}`);
+    }
+  } else {
+    setPill("vsum-graham-pill", "계산 불가", "none");
+    setSub("vsum-graham-sub", g.reason);
+  }
+
+  /* 3) F-스코어 */
+  const res = vlabFScoreCalc(base, vlabFLoad(base.code));
+  paintFScoreDom(res);
+  if (res.determined > 0) {
+    const band = vlabFBand(res.score);
+    setPill("vsum-f-pill", `${res.score} / 9 · ${band.text}`, band.cls);
+    setSub("vsum-f-sub", `미확인 ${res.undetermined}개 · 자동 ${res.autoCount}개`);
+  } else {
+    setPill("vsum-f-pill", "입력 대기", "none");
+    setSub("vsum-f-sub", "아래 9개 항목에 O/X를 눌러 주세요");
+  }
+}
+
 function renderFundamentals() {
   const box = document.getElementById("value-body");
   const f = state.modal.fund;
@@ -3936,6 +4392,11 @@ function renderFundamentals() {
   const pct52 = hi52 > lo52 && curP > 0 ? Math.max(0, Math.min(100, ((curP - lo52) / (hi52 - lo52)) * 100)) : 50;
 
   const srimHtml = buildSrimHtml(f, q);
+  const vlabData = vlabBase(f, q);
+  const vlabCode = vlabData.code;
+  const summaryHtml = buildValueSummaryHtml();
+  const grahamHtml = buildGrahamNumberHtml(vlabData);
+  const fscoreHtml = buildFScoreHtml(vlabData, vlabCode);
   const roeLatestP = srimPick(srimRow((f.annual && f.annual.rows) || [], ["ROE"]), srimLastActualIdx((f.annual && f.annual.periods) || []));
   const roeLatest = roeLatestP ? roeLatestP.value : null;
   const finTab = state.modal.finPeriod || "annual";
@@ -3963,6 +4424,7 @@ function renderFundamentals() {
   }
 
   box.innerHTML = `
+    ${summaryHtml}
     ${overviewHtml}
     ${industryHtml}
     <div class="val-grid">
@@ -3985,8 +4447,37 @@ function renderFundamentals() {
         <div class="range-track"><div class="range-fill" style="width:${pct52}%"></div><div class="range-pin" style="left:${pct52}%"></div></div>
       </div>` : ""}
     ${srimHtml}
+    ${grahamHtml}
+    ${fscoreHtml}
     ${tableHtml}
   `;
+
+  /* 피오트로스키 F-스코어 O/X 토글 (종목별 localStorage 저장) */
+  box.querySelectorAll("[data-ftog]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const parts = String(btn.dataset.ftog || "").split(":");
+      const itemId = parts[0];
+      const val = parseInt(parts[1], 10);
+      const item = VLAB_F_ITEMS.find((it) => it.id === itemId);
+      if (!item) return;
+      const eff = vlabFEffective(item, vlabData, vlabFLoad(vlabCode));
+      const next = eff.state === val ? null : val;
+      vlabFSave(vlabCode, itemId, next);
+      const res = vlabFScoreCalc(vlabData, vlabFLoad(vlabCode));
+      res.items.forEach((x) => {
+        box.querySelectorAll(`[data-ftog^="${x.item.id}:"]`).forEach((b2) => {
+          const v2 = parseInt(String(b2.dataset.ftog).split(":")[1], 10);
+          b2.classList.toggle("on-o", x.eff.state === 1 && v2 === 1);
+          b2.classList.toggle("on-x", x.eff.state === 0 && v2 === 0);
+          b2.setAttribute("aria-pressed", String(x.eff.state === v2));
+        });
+        const ovr = box.querySelector(`[data-fovr="${x.item.id}"]`);
+        if (ovr) ovr.style.display = x.eff.overridden ? "" : "none";
+      });
+      paintValueSummary();
+    });
+  });
+  paintValueSummary();
 
   const yrBtn = document.getElementById("fin-yr-btn");
   const qtBtn = document.getElementById("fin-qt-btn");
