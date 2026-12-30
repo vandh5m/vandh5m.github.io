@@ -4242,8 +4242,7 @@ function buildFScoreHtml(base, code) {
   const groupsHtml = VLAB_F_GROUPS.map((gName, gi) => {
     const rows = VLAB_F_ITEMS.filter((it) => it.group === gi).map((it) => {
       const eff = vlabFEffective(it, base, ov);
-      let ev = eff.auto ? eff.auto.ev : (it.hint || "DART 재무제표에서 확인해 주세요");
-      if (eff.auto && eff.overridden) ev += " <span style=\"color:var(--muted);\">(자동값 기준)</span>";
+      const ev = eff.auto ? eff.auto.ev : (it.hint || "DART 재무제표에서 확인해 주세요");
       return `
         <div class="fitem">
           <div>
